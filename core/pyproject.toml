@@ -7,7 +7,7 @@ name = "ragforge"
 version = "0.1.0"
 description = "RAG en Python puro que responde sobre tu código y tus documentos citando las fuentes"
 requires-python = ">=3.11"
-dependencies = ["numpy", "fastembed", "httpx"]
+dependencies = ["numpy", "fastembed", "httpx", "psycopg[binary]"]
 
 [project.optional-dependencies]
 anthropic = ["anthropic>=1.0"]
@@ -19,3 +19,6 @@ packages = ["ragforge"]
 [tool.pytest.ini_options]
 # Los ejercicios fallan hasta que los resuelvas, por eso no se ejecutan por defecto.
 testpaths = ["tests"]
+# Los que necesitan la base de datos van aparte: python -m pytest core/tests -m postgres
+markers = ["postgres: necesita docker compose up"]
+addopts = "-m 'not postgres'"

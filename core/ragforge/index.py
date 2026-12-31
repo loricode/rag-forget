@@ -1,7 +1,7 @@
-"""Paso 4: guardar los vectores y buscar los más parecidos a la pregunta.
+"""Paso 4: guardar los vectores en archivos y buscar los más parecidos a la pregunta.
 
-Búsqueda exacta: compara con TODOS los fragmentos. Con miles basta y sobra; en la fase 2
-lo hará pgvector y en la fase 3 tu motor en C++.
+Búsqueda exacta: compara con TODOS los fragmentos. Con miles basta y sobra.
+`postgres.py` hace lo mismo con pgvector y añade la búsqueda por palabras.
 """
 import json
 from dataclasses import asdict, dataclass
@@ -20,6 +20,8 @@ class Hit:
 
 
 class VectorIndex:
+    modes = ("vector",)
+
     def __init__(self, chunks: list[Chunk], vectors: np.ndarray, model: str) -> None:
         if len(chunks) != len(vectors):
             raise ValueError("Tiene que haber un vector por fragmento")
@@ -31,15 +33,16 @@ class VectorIndex:
             raise ValueError("No hay nada que indexar: revisa la carpeta y las extensiones admitidas")
         return cls(chunks, embedder.passages(chunks), embedder.name)
 
-    def search(self, question: str, embedder: Embedder, k: int = 6) -> list[Hit]:
-        if k < 1:
-            raise ValueError("k debe ser 1 o más")
+    def search(self, question: str, embedder: Embedder, k: int = 6, mode: str = "vector") -> list[Hit]:
         if embedder.name != self.model:
             raise ValueError(f"El índice se creó con {self.model}, no con {embedder.name}: vuelve a indexar")
         # (n, 384) @ (384,) -> n similitudes coseno, porque todos los vectores miden 1.
         scores = self.vectors @ embedder.query(question)
         best = np.argsort(-scores, kind="stable")[:k]
         return [Hit(self.chunks[i], float(scores[i])) for i in best]
+
+    def has(self, path: str, contains: str) -> bool:
+        return any(c.path == path and contains in c.text for c in self.chunks)
 
     def save(self, folder: Path) -> None:
         folder.mkdir(parents=True, exist_ok=True)

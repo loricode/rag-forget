@@ -1,9 +1,8 @@
-"""Paso 6: unirlo todo. Buscar -> construir el prompt -> generar -> comprobar las citas."""
+"""Paso 6: de los fragmentos a la respuesta. Construir el prompt -> generar -> comprobar las citas."""
 import re
 from dataclasses import dataclass
 
-from .embedder import Embedder
-from .index import Hit, VectorIndex
+from .index import Hit
 from .llm import LLM
 
 SYSTEM = """Respondes preguntas sobre el código y los documentos del usuario, en español.
@@ -41,7 +40,6 @@ def check_citations(text: str, total: int) -> tuple[list[int], list[int]]:
     return [n for n in numbers if 1 <= n <= total], [n for n in numbers if not 1 <= n <= total]
 
 
-def ask(question: str, index: VectorIndex, embedder: Embedder, llm: LLM, k: int = 6) -> Answer:
-    hits = index.search(question, embedder, k)
+def ask(question: str, hits: list[Hit], llm: LLM) -> Answer:
     text = llm.generate(SYSTEM, build_prompt(question, hits)).strip()
     return Answer(text, hits, *check_citations(text, len(hits)))

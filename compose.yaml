@@ -1,0 +1,22 @@
+# Base de datos de la fase 2. Arrancar: docker compose up -d --wait
+name: ragforge
+services:
+  db:
+    image: pgvector/pgvector:1.0.0-pg17
+    environment:
+      POSTGRES_USER: ragforge
+      POSTGRES_DB: ragforge
+      POSTGRES_PASSWORD: ${RAG_DB_PASSWORD:-ragforge}
+    ports:
+      - "127.0.0.1:${RAG_DB_PORT:-5433}:5432" # solo accesible desde este equipo
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    mem_limit: 512m
+    healthcheck:
+      # Por TCP: durante la primera inicialización el servidor temporal solo escucha en el socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "ragforge"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  pgdata:

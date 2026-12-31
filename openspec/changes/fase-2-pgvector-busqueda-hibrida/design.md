@@ -27,9 +27,13 @@ Una sola base cubre pgvector y búsqueda de texto completo, y permite combinar a
 
 La búsqueda vectorial es exacta, sin índice HNSW: a este tamaño es rápida y no pierde resultados. El índice en archivos se conserva y ambos cumplen la misma interfaz, así el proyecto sigue funcionando sin Docker.
 
-### 3. Dos formas de indexar las palabras
+### 3. Palabras, identificadores y BM25
 
-La configuración `spanish` reduce «jugadores» a su raíz y sirve para la prosa. La `simple` conserva identificadores como `WATER_Y`. Se guarda un `tsvector` con las dos y se consultan las palabras unidas con OR, porque exigirlas todas dejaría sin resultados a casi cualquier pregunta natural.
+Antes de guardar el texto se quitan tildes y símbolos y se separan los nombres compuestos (`stepBoss` → `step Boss`). La configuración `spanish` deja la raíz de cada palabra y descarta las vacías. Los identificadores (`WATER_Y`) se añaden además enteros al mismo `tsvector`, para que una coincidencia exacta pese más. Como la pregunta pasa por el mismo proceso, no puede contener operadores.
+
+Las palabras se consultan unidas con OR, porque exigirlas todas dejaría sin resultados a casi cualquier pregunta natural. Con OR hace falta distinguir palabras raras de comunes y `ts_rank` no lo hace, así que se calcula BM25 en SQL. Recorre todos los fragmentos sin usar un índice GIN: a este tamaño tarda centésimas de segundo; con cientos de miles habría que filtrar antes con GIN o usar una extensión.
+
+Se descartó la configuración `simple`, prevista al principio: guarda palabras como «de» o «la» y parte `WATER_Y` en dos.
 
 ### 4. Fusión por puestos (RRF)
 
@@ -47,7 +51,7 @@ Cambiar el modelo o el troceado obliga a rehacer el índice completo.
 
 ## Risks / Trade-offs
 
-- [El corpus es privado y el repositorio podría hacerse público] → Las preguntas solo contienen frases cortas; ni el índice ni el volumen se suben.
+- [El corpus es privado y el repositorio es público] → Las preguntas solo contienen frases cortas; ni el índice ni el volumen se suben.
 - [Memoria justa con Docker, embeddings y Ollama a la vez] → Limitar el contenedor a 512 MB y no cargar el reranker si está desactivado.
 - [Puerto 5432 ocupado por otros proyectos] → Publicar en `127.0.0.1:5433`, configurable.
 - [La búsqueda por palabras puede empeorar algunas preguntas] → Mostrar el puesto de cada pregunta en cada variante, no solo la media.

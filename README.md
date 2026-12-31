@@ -6,7 +6,7 @@ Está hecho desde cero y por fases, para entender cada pieza antes de usar un fr
 | Fase | Qué se construye | Estado |
 |---|---|---|
 | 1 | RAG en Python puro | ✅ |
-| 2 | PostgreSQL + pgvector, búsqueda híbrida, 20-30 preguntas de prueba | |
+| 2 | PostgreSQL + pgvector, búsqueda híbrida, 30 preguntas de prueba | 🚧 |
 | 3 | Motor vectorial en C++ (SIMD, HNSW) con pybind11 | |
 | 4 | El mismo RAG con LangChain | |
 | 5 | Agente con LangGraph | |
@@ -42,11 +42,30 @@ python -m ragforge eval                               # calidad de la búsqueda
 
 `RAG_MODEL` cambia el modelo dentro de cada proveedor.
 
+### Con PostgreSQL
+
+Por defecto el índice se guarda en archivos (`data/`) y solo busca por significado. Con Docker puedes
+usar PostgreSQL, que añade la búsqueda por palabras y solo recalcula los archivos que cambian:
+
+```powershell
+docker compose up -d --wait
+$env:RAG_STORE = "postgres"
+python -m ragforge index C:\ruta\a\tu\proyecto
+python -m ragforge search "¿qué valor tiene WATER_Y?" --mode hybrid
+```
+
+`--mode` admite `vector` (significado), `text` (palabras) y `hybrid` (las dos; es el predeterminado
+con PostgreSQL). `--rerank` relee los 20 primeros resultados con otro modelo (descarga unos 600 MB).
+
+La base solo acepta conexiones desde tu equipo, en el puerto 5433. `RAG_DB_PORT` y `RAG_DB_PASSWORD`
+cambian el puerto y la contraseña; la contraseña debe definirse antes del primer arranque.
+`docker compose down` la apaga y conserva los datos; con `-v` también los borra.
+
 ## Cómo funciona
 
 ```
 index:  loader ─> chunker ─> embedder ─> index (data/)
-ask:    pregunta ─> embedder ─> index.search ─> prompt ─> llm ─> comprobar citas
+ask:    pregunta ─> search (vectores + palabras) ─> prompt ─> llm ─> comprobar citas
 ```
 
 Lee los archivos de `core/ragforge/` en este orden:
@@ -59,13 +78,20 @@ Lee los archivos de `core/ragforge/` en este orden:
 6. `rag.py`: el prompt y la comprobación de citas.
 7. `evaluate.py`: recall@k y MRR.
 
+Y para la fase 2:
+
+8. `lexical.py`: preparar el texto para buscar por palabras.
+9. `postgres.py`: esquema, actualización incremental, pgvector y BM25 en SQL.
+10. `search.py`: fusión de listas (RRF) y reranker.
+
 ## Practicar
 
 Escribe tú las piezas clave en `core/ejercicios/ejercicios.py` y compruébalas:
 
 ```powershell
 python -m pytest core/ejercicios   # falla hasta que los resuelvas
-python -m pytest core/tests        # los tests del proyecto
+python -m pytest core/tests        # tests rápidos, sin Docker ni modelos
+python -m pytest core/tests -m postgres   # con la base de datos en marcha
 ```
 
 Después, experimenta: cambia `MAX_CHARS` en `chunker.py` o quita los prefijos `query:` y `passage:`
@@ -73,25 +99,30 @@ de `embedder.py`, vuelve a indexar y mira qué pasa con `eval`.
 
 ## Evaluar
 
-`evals/fase1.json` tiene preguntas sobre el juego Islas Borojó, el primer corpus. Cada una indica en
+`evals/fase2.json` tiene 30 preguntas sobre el juego Islas Borojó, el primer corpus. Cada una indica en
 qué archivo está la respuesta y qué texto debe contener el fragmento. Si indexas otro proyecto,
 escribe las tuyas y pásalas con `python -m ragforge eval mis_preguntas.json`.
 
-Línea base con 46 archivos (solo búsqueda, sin LLM):
+- **`dev`** (20): para ajustar y comparar. Es lo que usa `eval` por defecto.
+- **`test`** (10): solo al cerrar una fase, con `--split test`. Si se miran antes, dejan de servir.
 
-| `MAX_CHARS` | Fragmentos | recall@6 | MRR |
+Resultados en `dev` con 46 archivos y 415 fragmentos (k = 6):
+
+| Modo | recall@6 | MRR | Segundos por pregunta |
 |---|---|---|---|
-| 1200 (actual) | 415 | 0,60 | 0,42 |
-| 600, solape 2 | 912 | 0,70 | 0,45 |
+| `vector` (fase 1) | 0,55 | 0,37 | 0,01 |
+| `text` (BM25) | 0,65 | 0,50 | 0,01 |
+| `hybrid` | 0,65 | 0,46 | 0,02 |
 
-Con 10 preguntas, 0,1 es una sola pregunta: no basta para elegir. Por eso la fase 2 empieza por
-ampliar las pruebas. Es el número que hay que superar.
+`--rerank` está desactivado por defecto: releer 20 fragmentos tardó 7 s en un i5-13420H, por encima del
+límite de 3 s fijado en el diseño. Falta medir cuánta calidad aporta, y el conjunto `test`.
 
-## Límites de esta fase
+Con 20 preguntas, 0,05 es una sola pregunta: las diferencias pequeñas no significan nada.
 
-- Solo busca por significado: los nombres exactos (`WATER_Y`) pueden escaparse. Se arregla con la
-  búsqueda híbrida de la fase 2.
+## Límites
+
 - Comprueba que el fragmento citado existe, no que respalde lo que dice la respuesta.
-- `index` lo recalcula todo cada vez.
+- Con el índice en archivos, `index` lo recalcula todo cada vez.
+- Guarda un solo proyecto a la vez: indexar otra carpeta sustituye a la anterior.
 - Enmascara las contraseñas más evidentes (`-storepass`, `password = "..."`), pero no todas: revisa tu
   proyecto antes de usar una API externa.

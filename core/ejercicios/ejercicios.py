@@ -37,3 +37,13 @@ def recall_at_k(ranks: list[int | None], k: int) -> float:
     ranks: puesto desde 1, o None si no apareció. Lista vacía -> 0.
     """
     raise NotImplementedError
+
+
+def rrf(rankings: list[list[int]], k: int = 60) -> list[int]:
+    """5. (Fase 2) Reciprocal Rank Fusion: une varias listas ordenadas en una sola.
+
+    Cada lista suma 1 / (k + puesto) a cada elemento, con el puesto contando desde 1.
+    Devuelve los elementos sin repetir, de mayor a menor suma. En empate, primero el que apareció antes.
+    [[1, 2], [2, 3]] -> [2, 1, 3], porque el 2 está en las dos listas.
+    """
+    raise NotImplementedError

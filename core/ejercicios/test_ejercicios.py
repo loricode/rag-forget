@@ -1,5 +1,5 @@
 import pytest
-from ejercicios import cosine, recall_at_k, split_lines, top_k
+from ejercicios import cosine, recall_at_k, rrf, split_lines, top_k
 
 
 def test_1_cosine():
@@ -29,3 +29,12 @@ def test_4_recall_at_k():
     assert recall_at_k([1, 3, None, 7], 3) == 0.5
     assert recall_at_k([1, 3, None, 7], 1) == 0.25
     assert recall_at_k([], 5) == 0
+
+
+def test_5_rrf():
+    assert rrf([[1, 2], [2, 3]]) == [2, 1, 3]
+    assert rrf([[7, 5, 6]]) == [7, 5, 6]
+    assert rrf([[3, 1, 2], []]) == [3, 1, 2]
+    assert rrf([]) == []
+    assert rrf([[1, 2, 3], [4, 3]], k=60)[0] == 3
+    assert rrf([[1, 2, 3], [4, 3]], k=0)[0] == 1  # con k=0, ser primero pesa muchísimo

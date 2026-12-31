@@ -48,6 +48,7 @@ def load_documents(root: str | Path) -> list[Document]:
             if file.suffix.lower() not in EXTENSIONS or file.stat().st_size > MAX_BYTES:
                 continue
             text = file.read_text(encoding="utf-8-sig", errors="replace")
-            if text.strip():
+            # Un carácter nulo delata un binario o UTF-16 mal leído, y PostgreSQL no lo admite.
+            if text.strip() and "\0" not in text:
                 docs.append(Document(file.relative_to(root).as_posix(), mask_secrets(text)))
     return docs

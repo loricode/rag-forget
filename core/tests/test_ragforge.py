@@ -5,13 +5,16 @@ import httpx
 import numpy as np
 import pytest
 
+import ragforge.__main__ as cli
 from ragforge.chunker import Chunk, chunk_document
 from ragforge.embedder import normalize
-from ragforge.evaluate import Case, mrr, rank_of, recall
+from ragforge.evaluate import Case, evaluate, load_cases, mrr, rank_of, recall, report, split_valid
 from ragforge.index import Hit, VectorIndex
+from ragforge.lexical import identifiers, words
 from ragforge.llm import LLMError, OllamaLLM, make_llm
 from ragforge.loader import Document, load_documents, mask_secrets
 from ragforge.rag import ask, check_citations
+from ragforge.search import open_store, retrieve, rrf
 
 
 class FakeEmbedder:
@@ -143,7 +146,7 @@ def test_citations(text, valid, invalid):
 
 def test_ask_sends_fragments_and_returns_sources(index):
     llm = FakeLLM("Usa UDP [1]. Y algo falso [7].")
-    answer = ask("¿qué usa la red?", index, FakeEmbedder(), llm, k=2)
+    answer = ask("¿qué usa la red?", index.search("¿qué usa la red?", FakeEmbedder(), k=2), llm)
     assert "[1] b.md:5-9\nla red usa UDP" in llm.prompt
     assert llm.prompt.endswith("Pregunta: ¿qué usa la red?")
     assert (answer.cited, answer.invalid) == ([1], [7])
@@ -157,6 +160,88 @@ def test_metrics():
     assert rank_of(Case("", "b.md", "TCP"), hits) is None
     assert recall([1, 2, None, None]) == 0.5
     assert mrr([1, 2, None, None]) == 0.375
+
+
+def test_test_questions_are_only_used_on_request(tmp_path):
+    file = tmp_path / "e.json"
+    base = {"path": "a.md", "contains": "x"}
+    file.write_text(json.dumps([{"question": "1", "split": "dev", **base},
+                                {"question": "2", "split": "test", **base}]), encoding="utf-8")
+    assert [c.question for c in load_cases(file)] == ["1"]
+    assert [c.question for c in load_cases(file, "test")] == ["2"]
+    file.write_text("[]", encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_cases(file)
+
+
+def test_impossible_questions_are_set_apart(index):
+    good, bad = Case("", "b.md", "UDP"), Case("", "b.md", "TCP")
+    assert split_valid([good, bad], index.has) == ([good], [bad])
+
+
+def test_report_has_a_column_per_variant():
+    cases = [Case("¿red?", "b.md", "UDP")]
+    hits = [Hit(c, 1.0) for c in CHUNKS]
+    text = report(cases, [evaluate("uno", cases, lambda q: hits), evaluate("dos", cases, lambda q: [])], k=3)
+    assert text.splitlines()[0].split()[:2] == ["uno", "dos"]
+    assert text.splitlines()[1].split() == ["2", "-", "¿red?"]
+
+
+# --- search ---
+
+def test_words_and_identifiers():
+    assert words("¿Cómo? stepBoss(p.pos) & WATER_Y | 'x'") == "Como step Boss p pos WATER Y x"
+    assert identifiers("WATER_Y usa stepBoss y Level en _x") == ["stepboss", "water_y"]
+
+
+def test_rrf():
+    assert rrf([[1, 2, 3], [9, 2, 8]])[0] == 2     # en las dos listas gana a estar primero en una
+    assert rrf([[3, 1, 2], []]) == [3, 1, 2]       # una lista vacía no cambia el orden
+    assert sorted(rrf([[1, 2], [2, 1]])) == [1, 2]  # sin duplicados
+
+
+class FakeReranker:
+    def scores(self, question, texts):
+        return [float("sonido" in t) for t in texts]
+
+
+def test_reranker_reorders_the_pool_and_keeps_sources(index):
+    assert retrieve(index, "red", FakeEmbedder(), k=1)[0].chunk.path == "b.md"
+    hits = retrieve(index, "red", FakeEmbedder(), k=1, reranker=FakeReranker())
+    assert [h.chunk.source for h in hits] == ["c.md:1-1"]
+
+
+def test_reranker_is_only_loaded_on_request(index, tmp_path, monkeypatch, capsys):
+    loaded = []
+
+    def load():
+        loaded.append(True)
+        return FakeReranker()
+
+    index.save(tmp_path)
+    monkeypatch.delenv("RAG_STORE", raising=False)
+    monkeypatch.setattr(cli, "E5Embedder", FakeEmbedder)
+    monkeypatch.setattr(cli, "CrossEncoderReranker", load)
+    command = ["ragforge", "--data", str(tmp_path), "search", "red", "-k", "1"]
+    monkeypatch.setattr("sys.argv", command)
+    assert cli.main() == 0 and not loaded
+    monkeypatch.setattr("sys.argv", [*command, "--rerank"])
+    assert cli.main() == 0 and loaded
+
+
+def test_retrieve_rejects_bad_arguments(index):
+    with pytest.raises(ValueError, match="PostgreSQL"):
+        retrieve(index, "red", FakeEmbedder(), mode="hybrid")
+    with pytest.raises(ValueError, match="k debe"):
+        retrieve(index, "red", FakeEmbedder(), k=0)
+
+
+def test_postgres_off_is_explained_and_does_not_fall_back(index, tmp_path, monkeypatch):
+    index.save(tmp_path)
+    monkeypatch.setenv("RAG_STORE", "postgres")
+    monkeypatch.setenv("RAG_DB_PORT", "1")
+    with pytest.raises(ConnectionError, match="docker compose up"):
+        open_store(tmp_path)
 
 
 # --- llm ---
