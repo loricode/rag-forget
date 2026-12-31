@@ -1,0 +1,28 @@
+schema: spec-driven
+
+context: |
+  Producto: rag-forge, asistente que responde sobre el código y los documentos del usuario citando archivo y líneas.
+  Objetivo: aprender RAG y agentes por fases y servir de portafolio. Se construye primero sin frameworks
+  para entender cada pieza; el autor escribe parte del código en core/ejercicios/.
+  Fases: 1 RAG en Python puro (hecha); 2 PostgreSQL + pgvector, búsqueda híbrida y evaluación;
+  3 motor C++ con pybind11; 4 LangChain; 5 LangGraph; 6 ASP.NET Core y chat en React.
+  Idioma: artefactos, documentación, comentarios y mensajes en español; identificadores en inglés.
+  Núcleo: Python 3.12, NumPy, fastembed (multilingual-e5-small en ONNX, CPU), httpx, pytest. Código en core/.
+  LLM: Ollama por defecto, Anthropic opcional.
+  Entorno: Windows 11, i5-13420H sin GPU dedicada, 16 GB de RAM, Docker disponible. Todo debe caber ahí.
+  Corpus de referencia: juego Islas Borojó (C++17/raylib), fuera del repositorio.
+  Línea base de la fase 1: recall@6 = 0,60 y MRR = 0,42 con 10 preguntas.
+  El corpus es privado: no se sube al repositorio y los embeddings se calculan en local.
+
+rules:
+  proposal:
+    - Indicar qué queda fuera de alcance y en qué fase llega
+  specs:
+    - Escribir en español conservando los encabezados de OpenSpec y las palabras MUST/SHALL en inglés
+    - Cada escenario debe poder convertirse en una prueba automatizada; incluir escenarios de fallo
+  design:
+    - Justificar con mediciones los cambios que afecten a la calidad de la búsqueda
+  tasks:
+    - Cada tarea indica un resultado verificable
+    - Reservar como ejercicio para el autor la pieza clave de cada fase
+    - Los tests rápidos no necesitan red, Docker, modelos ni LLM
