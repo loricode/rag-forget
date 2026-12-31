@@ -43,6 +43,8 @@ La similitud coseno y la puntuación de texto tienen escalas distintas y no se p
 
 `BAAI/bge-reranker-v2-m3-int8` es multilingüe, ocupa 0,57 GB, tiene licencia Apache 2.0 y fastembed lo admite. Reordena los 20 primeros resultados. Solo se activa por defecto si sube el MRR de ajuste al menos 0,05 y añade menos de 3 segundos por pregunta en este equipo. Se descarta `jina-reranker-v2-base-multilingual` por su licencia no comercial.
 
+Resultado en `dev`: el MRR sube de 0,46 a 0,82 y el recall de 0,65 a 0,90, pero tarda unos 38 segundos por pregunta. Cumple la condición de calidad y no la de tiempo, así que queda como opción (`--rerank`). Para activarlo por defecto habría que probar menos candidatos, fragmentos más cortos, un modelo más pequeño o una GPU.
+
 ### 6. Actualización por archivo en una transacción
 
 Cada archivo guarda el hash de su texto ya enmascarado y la versión del troceado. Los embeddings se calculan antes de abrir la transacción; dentro se borran los fragmentos anteriores y se insertan los nuevos. Si el proceso se interrumpe, cada archivo queda en su versión anterior o en la nueva, nunca a medias, y la siguiente ejecución continúa.

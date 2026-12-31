@@ -6,7 +6,7 @@ Está hecho desde cero y por fases, para entender cada pieza antes de usar un fr
 | Fase | Qué se construye | Estado |
 |---|---|---|
 | 1 | RAG en Python puro | ✅ |
-| 2 | PostgreSQL + pgvector, búsqueda híbrida, 30 preguntas de prueba | 🚧 |
+| 2 | PostgreSQL + pgvector, búsqueda híbrida, 30 preguntas de prueba | ✅ |
 | 3 | Motor vectorial en C++ (SIMD, HNSW) con pybind11 | |
 | 4 | El mismo RAG con LangChain | |
 | 5 | Agente con LangGraph | |
@@ -106,18 +106,23 @@ escribe las tuyas y pásalas con `python -m ragforge eval mis_preguntas.json`.
 - **`dev`** (20): para ajustar y comparar. Es lo que usa `eval` por defecto.
 - **`test`** (10): solo al cerrar una fase, con `--split test`. Si se miran antes, dejan de servir.
 
-Resultados en `dev` con 46 archivos y 415 fragmentos (k = 6):
+Resultados con 46 archivos y 415 fragmentos (k = 6):
 
-| Modo | recall@6 | MRR | Segundos por pregunta |
-|---|---|---|---|
-| `vector` (fase 1) | 0,55 | 0,37 | 0,01 |
-| `text` (BM25) | 0,65 | 0,50 | 0,01 |
-| `hybrid` | 0,65 | 0,46 | 0,02 |
+| Modo | recall `dev` | MRR `dev` | recall `test` | MRR `test` |
+|---|---|---|---|---|
+| `vector` (fase 1) | 0,55 | 0,37 | 0,50 | 0,33 |
+| `text` (BM25) | 0,65 | 0,50 | 0,70 | 0,45 |
+| `hybrid` (predeterminado con PostgreSQL) | 0,65 | 0,46 | **0,80** | **0,50** |
 
-`--rerank` está desactivado por defecto: releer 20 fragmentos tardó 7 s en un i5-13420H, por encima del
-límite de 3 s fijado en el diseño. Falta medir cuánta calidad aporta, y el conjunto `test`.
+Todos los modos tardan unas centésimas de segundo por pregunta. `test` se midió una sola vez, al cerrar
+la fase 2, y ya se ha visto: para la fase siguiente hacen falta preguntas nuevas.
 
-Con 20 preguntas, 0,05 es una sola pregunta: las diferencias pequeñas no significan nada.
+`hybrid` con `--rerank` llega en `dev` a recall 0,90 y MRR 0,82, la mayor mejora de todas, pero tarda unos
+38 s por pregunta en un i5-13420H sin GPU. El límite fijado en el diseño era de 3 s, así que está
+desactivado por defecto: úsalo cuando prefieras esperar. No se midió en `test`.
+
+En `dev`, 0,05 es una sola pregunta; en `test`, 0,1. La búsqueda híbrida supera a la fase 1 en los dos
+conjuntos, pero su ventaja sobre `text` es de una pregunta en `test` y ninguna en `dev`: no es concluyente.
 
 ## Límites
 

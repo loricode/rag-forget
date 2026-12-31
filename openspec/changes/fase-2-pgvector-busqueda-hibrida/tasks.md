@@ -1,6 +1,6 @@
 ## 1. Medir mejor
 
-- [ ] 1.1 Escribir `evals/fase2.json` con 20 preguntas `dev` y 10 `test`, repartidas entre README, código y niveles; el autor redacta o revisa las 10 de `test`
+- [x] 1.1 Escribir `evals/fase2.json` con 20 preguntas `dev` y 10 `test`, repartidas entre README, código y niveles; el autor redacta o revisa las 10 de `test`
 - [x] 1.2 Añadir a `eval` la elección de conjunto y el aviso de preguntas mal definidas, con tests
 - [x] 1.3 Medir la búsqueda de la fase 1 con `dev` y anotar la nueva línea base en el README
 
@@ -29,5 +29,5 @@
 - [x] 5.1 Añadir la comparación de variantes con recall@k, MRR y tiempo medio
 - [x] 5.2 Añadir el reranker opcional y comprobar que no se carga si está desactivado
 - [x] 5.3 Elegir la configuración predeterminada usando solo `dev` y los umbrales del diseño
-- [ ] 5.4 Medir una vez con `test` y anotar el resultado en el README, mejore o no
-- [ ] 5.5 Actualizar en el README la instalación, el uso y los límites, y marcar la fase 2 como hecha
+- [x] 5.4 Medir una vez con `test` y anotar el resultado en el README, mejore o no
+- [x] 5.5 Actualizar en el README la instalación, el uso y los límites, y marcar la fase 2 como hecha
