@@ -41,9 +41,13 @@ La similitud coseno y la puntuación de texto tienen escalas distintas y no se p
 
 ### 5. Reranker con condición
 
-`BAAI/bge-reranker-v2-m3-int8` es multilingüe, ocupa 0,57 GB, tiene licencia Apache 2.0 y fastembed lo admite. Reordena los 20 primeros resultados. Solo se activa por defecto si sube el MRR de ajuste al menos 0,05 y añade menos de 3 segundos por pregunta en este equipo. Se descarta `jina-reranker-v2-base-multilingual` por su licencia no comercial.
+`BAAI/bge-reranker-v2-m3-int8` es multilingüe, ocupa 0,57 GB, tiene licencia Apache 2.0 y fastembed lo admite. Reordena los primeros resultados. Solo se activa por defecto si sube el MRR de ajuste al menos 0,05 y añade menos de 3 segundos por pregunta en este equipo. Se descarta `jina-reranker-v2-base-multilingual` por su licencia no comercial.
 
-Resultado en `dev`: el MRR sube de 0,46 a 0,82 y el recall de 0,65 a 0,90, pero tarda unos 38 segundos por pregunta. Cumple la condición de calidad y no la de tiempo, así que queda como opción (`--rerank`). Para activarlo por defecto habría que probar menos candidatos, fragmentos más cortos, un modelo más pequeño o una GPU.
+Resultado en `dev`: con 8 candidatos el MRR sube de 0,46 a 0,62 y añade 2,4 segundos de media; con 20 llega a 0,76, y el recall de 0,65 a 0,90, pero añade 6,1. Con 10 no mejora respecto a 8. Se releen 8 y `--pool` permite cambiarlo.
+
+Los fragmentos se puntúan de uno en uno: es un 20 % más rápido que en lotes de 4 y la puntuación no depende de los vecinos. Una primera medición dio 38 segundos por pregunta con 20 candidatos; no se reprodujo al repetirla con el equipo sin otra carga.
+
+Cumple las dos condiciones, pero sigue siendo opcional porque la línea de comandos carga el modelo en cada ejecución. Se revisará cuando haya un servicio que lo mantenga en memoria (fase 6).
 
 ### 6. Actualización por archivo en una transacción
 

@@ -7,7 +7,7 @@ from .embedder import Embedder
 from .index import Hit, VectorIndex
 
 MODES = ("vector", "text", "hybrid")
-RERANK_POOL = 20  # cuántos resultados relee el reranker
+RERANK_POOL = 8  # cuántos resultados relee el reranker: unos 0,3 s cada uno en CPU
 
 
 class Store(Protocol):
@@ -45,16 +45,17 @@ class CrossEncoderReranker:
         self._model = TextCrossEncoder(self.MODEL, cache_dir=str(Path.home() / ".cache" / "ragforge"))
 
     def scores(self, question: str, texts: list[str]) -> list[float]:
-        return [float(s) for s in self._model.rerank(question, texts, batch_size=4)]
+        # De uno en uno: en CPU es más rápido y la puntuación no depende de los demás textos del lote.
+        return [float(s) for s in self._model.rerank(question, texts, batch_size=1)]
 
 
 def retrieve(store: Store, question: str, embedder: Embedder, k: int = 6, mode: str = "vector",
-             reranker: Reranker | None = None) -> list[Hit]:
-    if k < 1:
-        raise ValueError("k debe ser 1 o más")
+             reranker: Reranker | None = None, pool: int = RERANK_POOL) -> list[Hit]:
+    if k < 1 or pool < 1:
+        raise ValueError("-k y --pool deben ser 1 o más")
     if mode not in store.modes:
         raise ValueError(f"El modo «{mode}» necesita PostgreSQL: usa RAG_STORE=postgres y vuelve a indexar")
-    hits = store.search(question, embedder, max(k, RERANK_POOL) if reranker else k, mode)
+    hits = store.search(question, embedder, max(k, pool) if reranker else k, mode)
     if reranker and hits:
         texts = [f"{h.chunk.path} {h.chunk.heading}\n{h.chunk.text}" for h in hits]
         rescored = [Hit(h.chunk, s) for h, s in zip(hits, reranker.scores(question, texts))]

@@ -55,7 +55,8 @@ python -m ragforge search "¿qué valor tiene WATER_Y?" --mode hybrid
 ```
 
 `--mode` admite `vector` (significado), `text` (palabras) y `hybrid` (las dos; es el predeterminado
-con PostgreSQL). `--rerank` relee los 20 primeros resultados con otro modelo (descarga unos 600 MB).
+con PostgreSQL). `--rerank` relee los 8 primeros resultados con otro modelo
+(la primera vez descarga unos 600 MB); `--pool 20` hace que relea más.
 
 La base solo acepta conexiones desde tu equipo, en el puerto 5433. `RAG_DB_PORT` y `RAG_DB_PASSWORD`
 cambian el puerto y la contraseña; la contraseña debe definirse antes del primer arranque.
@@ -117,9 +118,17 @@ Resultados con 46 archivos y 415 fragmentos (k = 6):
 Todos los modos tardan unas centésimas de segundo por pregunta. `test` se midió una sola vez, al cerrar
 la fase 2, y ya se ha visto: para la fase siguiente hacen falta preguntas nuevas.
 
-`hybrid` con `--rerank` llega en `dev` a recall 0,90 y MRR 0,82, la mayor mejora de todas, pero tarda unos
-38 s por pregunta en un i5-13420H sin GPU. El límite fijado en el diseño era de 3 s, así que está
-desactivado por defecto: úsalo cuando prefieras esperar. No se midió en `test`.
+El reranker (`--rerank`) es lo que más mejora. En `dev`, según cuántos resultados relee:
+
+| `--pool` | recall@6 | MRR | Segundos añadidos (i5-13420H, sin GPU) |
+|---|---|---|---|
+| sin reranker | 0,65 | 0,46 | 0 |
+| 8 (predeterminado) | 0,70 | 0,62 | 2,4 |
+| 10 | 0,70 | 0,62 | 3,0 |
+| 15 | 0,85 | 0,72 | 4,5 |
+| 20 | 0,90 | 0,76 | 6,1 |
+
+Con otros programas usando la CPU puede tardar varias veces más. No se midió en `test`.
 
 En `dev`, 0,05 es una sola pregunta; en `test`, 0,1. La búsqueda híbrida supera a la fase 1 en los dos
 conjuntos, pero su ventaja sobre `text` es de una pregunta en `test` y ninguna en `dev`: no es concluyente.

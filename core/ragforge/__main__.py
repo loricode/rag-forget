@@ -11,7 +11,8 @@ from .index import VectorIndex
 from .llm import LLMError, make_llm
 from .loader import load_documents
 from .rag import ask
-from .search import MODES, CrossEncoderReranker, open_store, retrieve, store_name
+from .search import (MODES, RERANK_POOL, CrossEncoderReranker, open_store, retrieve,
+                     store_name)
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -30,13 +31,15 @@ def main() -> int:
         p = commands.add_parser(name, help=text)
         p.add_argument("question")
         p.add_argument("--mode", choices=MODES, help="por defecto, el mejor que admita el almacenamiento")
-        p.add_argument("--rerank", action="store_true", help="releer los 20 primeros con otro modelo (lento)")
+        p.add_argument("--rerank", action="store_true", help="releer los primeros con otro modelo: más preciso y lento")
+        p.add_argument("--pool", type=int, default=RERANK_POOL, help="cuántos relee --rerank")
         p.add_argument("-k", type=int, default=6, help="cuántos fragmentos usar")
     p = commands.add_parser("eval", help="comparar la calidad de los modos de búsqueda")
     p.add_argument("file", type=Path, nargs="?", default=ROOT / "evals" / "fase2.json")
     p.add_argument("--split", choices=("dev", "test"), default="dev", help="test: solo al cerrar una fase")
     p.add_argument("--mode", choices=MODES, help="medir un solo modo")
     p.add_argument("--rerank", action="store_true", help="medir también con el reranker")
+    p.add_argument("--pool", type=int, default=RERANK_POOL, help="cuántos relee --rerank")
     p.add_argument("-k", type=int, default=6)
     args = parser.parse_args()
 
@@ -60,7 +63,7 @@ def run(args: argparse.Namespace) -> None:
 
     mode = args.mode or store.modes[-1]
     reranker = CrossEncoderReranker() if args.rerank else None
-    hits = retrieve(store, args.question, E5Embedder(), args.k, mode, reranker)
+    hits = retrieve(store, args.question, E5Embedder(), args.k, mode, reranker, args.pool)
     if args.command == "search":
         for n, hit in enumerate(hits, start=1):
             preview = " ".join(hit.chunk.text.split())[:160]
@@ -110,7 +113,7 @@ def compare(args: argparse.Namespace, store) -> None:
     if args.rerank:
         reranker = CrossEncoderReranker()
         variants.append((f"{modes[-1]}+rerank", modes[-1], reranker))
-    results = [evaluate(name, cases, lambda q: retrieve(store, q, embedder, args.k, mode, reranker))
+    results = [evaluate(name, cases, lambda q: retrieve(store, q, embedder, args.k, mode, reranker, args.pool))
                for name, mode, reranker in variants]
     print(f"Conjunto «{args.split}», {len(cases)} preguntas\n\n{report(cases, results, args.k)}")
 

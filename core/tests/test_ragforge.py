@@ -211,6 +211,13 @@ def test_reranker_reorders_the_pool_and_keeps_sources(index):
     assert [h.chunk.source for h in hits] == ["c.md:1-1"]
 
 
+def test_pool_limits_what_the_reranker_reads(index):
+    order = [h.chunk.path for h in index.search("red", FakeEmbedder(), k=3)]
+    assert order[2] == "c.md"  # el que prefiere el reranker va tercero: con pool=2 no llega a leerlo
+    hits = retrieve(index, "red", FakeEmbedder(), k=1, reranker=FakeReranker(), pool=2)
+    assert hits[0].chunk.path == "b.md"
+
+
 def test_reranker_is_only_loaded_on_request(index, tmp_path, monkeypatch, capsys):
     loaded = []
 
@@ -232,7 +239,7 @@ def test_reranker_is_only_loaded_on_request(index, tmp_path, monkeypatch, capsys
 def test_retrieve_rejects_bad_arguments(index):
     with pytest.raises(ValueError, match="PostgreSQL"):
         retrieve(index, "red", FakeEmbedder(), mode="hybrid")
-    with pytest.raises(ValueError, match="k debe"):
+    with pytest.raises(ValueError, match="deben ser"):
         retrieve(index, "red", FakeEmbedder(), k=0)
 
 
