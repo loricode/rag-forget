@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ragforge"
+version = "0.1.0"
+description = "RAG en Python puro que responde sobre tu código y tus documentos citando las fuentes"
+requires-python = ">=3.11"
+dependencies = ["numpy", "fastembed", "httpx"]
+
+[project.optional-dependencies]
+anthropic = ["anthropic>=1.0"]
+dev = ["pytest"]
+
+[tool.setuptools]
+packages = ["ragforge"]
+
+[tool.pytest.ini_options]
+# Los ejercicios fallan hasta que los resuelvas, por eso no se ejecutan por defecto.
+testpaths = ["tests"]

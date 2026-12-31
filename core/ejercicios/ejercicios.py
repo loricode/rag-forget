@@ -1,0 +1,39 @@
+"""Escribe tú las piezas clave, sin mirar antes la solución de ragforge/.
+
+Comprueba con:  python -m pytest core/ejercicios
+Usa solo Python y `math`, sin NumPy: así ves qué hace por dentro.
+"""
+
+
+def cosine(a: list[float], b: list[float]) -> float:
+    """1. Similitud coseno: producto punto dividido entre el producto de las longitudes.
+
+    Si algún vector es todo ceros, devuelve 0. Pista: math.sqrt y zip.
+    """
+    raise NotImplementedError
+
+
+def top_k(query: list[float], vectors: list[list[float]], k: int) -> list[int]:
+    """2. Índices de los k vectores más parecidos a query, del más al menos parecido.
+
+    Empates: primero el índice menor. Usa tu cosine().
+    """
+    raise NotImplementedError
+
+
+def split_lines(lines: list[str], size: int, overlap: int) -> list[tuple[int, int]]:
+    """3. Parte las líneas en ventanas de `size` que comparten `overlap` líneas.
+
+    Devuelve (inicio, fin) contando desde 1, con el fin incluido. La última puede ser más corta.
+    10 líneas, size=4, overlap=1 -> [(1, 4), (4, 7), (7, 10)]
+    Si overlap >= size nunca avanzaría: lanza ValueError.
+    """
+    raise NotImplementedError
+
+
+def recall_at_k(ranks: list[int | None], k: int) -> float:
+    """4. Fracción de preguntas cuyo fragmento correcto quedó en el puesto k o mejor.
+
+    ranks: puesto desde 1, o None si no apareció. Lista vacía -> 0.
+    """
+    raise NotImplementedError

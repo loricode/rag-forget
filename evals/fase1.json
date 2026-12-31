@@ -1,0 +1,12 @@
+[
+  {"question": "¿Cuántos jugadores pueden jugar a la vez?", "path": "README.md", "contains": "1 a 8 jugadores"},
+  {"question": "¿Qué puerto hay que abrir en el router para jugar por internet?", "path": "README.md", "contains": "UDP 7777"},
+  {"question": "¿Cuántas frutas necesito para ganar una vida?", "path": "README.md", "contains": "100 borojós = una vida"},
+  {"question": "¿Cómo se derrota al erizo?", "path": "README.md", "contains": "**Erizo**: solo girando"},
+  {"question": "¿Qué distancia alcanza un salto?", "path": "README.md", "contains": "6 m de largo"},
+  {"question": "¿Cómo ejecuto las pruebas?", "path": "README.md", "contains": "ctest --test-dir build"},
+  {"question": "¿Cómo genero el archivo para publicar en Google Play?", "path": "README.md", "contains": "bundletool"},
+  {"question": "¿Cómo se generan los efectos de sonido sin archivos de audio?", "path": "src/audio.h", "contains": "se sintetiza al arrancar"},
+  {"question": "¿Cómo oculta el cliente la latencia de la red?", "path": "src/net.h", "contains": "para que no se note la latencia"},
+  {"question": "¿A qué altura se considera que el jugador cayó al agua?", "path": "src/level.h", "contains": "WATER_Y = -2.5f"}
+]

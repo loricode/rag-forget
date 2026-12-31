@@ -1,0 +1,31 @@
+import pytest
+from ejercicios import cosine, recall_at_k, split_lines, top_k
+
+
+def test_1_cosine():
+    assert cosine([1, 0], [5, 0]) == pytest.approx(1)  # la longitud no importa
+    assert cosine([1, 0], [0, 3]) == pytest.approx(0)
+    assert cosine([1, 2], [-1, -2]) == pytest.approx(-1)
+    assert cosine([3, 4], [4, 3]) == pytest.approx(0.96)
+    assert cosine([0, 0], [1, 1]) == 0
+
+
+def test_2_top_k():
+    vectors = [[0, 1], [1, 0], [1, 1], [2, 0]]
+    assert top_k([1, 0], vectors, 3) == [1, 3, 2]
+    assert top_k([1, 0], vectors, 10) == [1, 3, 2, 0]
+
+
+def test_3_split_lines():
+    assert split_lines(["x"] * 10, 4, 1) == [(1, 4), (4, 7), (7, 10)]
+    assert split_lines(["x"] * 5, 4, 0) == [(1, 4), (5, 5)]
+    assert split_lines(["x"] * 2, 4, 1) == [(1, 2)]
+    assert split_lines([], 4, 1) == []
+    with pytest.raises(ValueError):
+        split_lines(["x"], 2, 2)
+
+
+def test_4_recall_at_k():
+    assert recall_at_k([1, 3, None, 7], 3) == 0.5
+    assert recall_at_k([1, 3, None, 7], 1) == 0.25
+    assert recall_at_k([], 5) == 0
