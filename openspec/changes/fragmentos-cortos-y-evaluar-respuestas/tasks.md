@@ -17,6 +17,6 @@
 
 - [x] 3.1 Escribir 10 preguntas de búsqueda de comprobación nuevas, retirar las de la fase 2 a `dev`; aprobadas por el autor
 - [x] 3.2 Medir la búsqueda con fragmentos de 400, 600, 800 y 1200 y presupuestos de 2400, 3600 y 7200, con y sin reranker
-- [ ] 3.3 Evaluar las respuestas de las dos mejores combinaciones y compararlas con la línea base
-- [ ] 3.4 Aplicar los tres criterios del diseño y cambiar los valores predeterminados solo si se cumplen
-- [ ] 3.5 Medir una vez con las preguntas de comprobación nuevas y anotar el resultado en el README, mejore o no
+- [x] 3.3 Evaluar las respuestas de las dos mejores combinaciones y compararlas con la línea base
+- [x] 3.4 Aplicar los tres criterios del diseño y cambiar los valores predeterminados solo si se cumplen
+- [x] 3.5 Medir una vez con las preguntas de comprobación nuevas y anotar el resultado en el README, mejore o no

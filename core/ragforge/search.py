@@ -7,7 +7,7 @@ from .embedder import Embedder
 from .index import Hit, VectorIndex
 
 MODES = ("vector", "text", "hybrid")
-RERANK_POOL = 8  # cuántos resultados relee el reranker: unos 0,3 s cada uno en CPU
+RERANK_POOL = 24  # cuántos resultados relee el reranker: unos 0,1 s cada uno en CPU
 
 
 class Store(Protocol):

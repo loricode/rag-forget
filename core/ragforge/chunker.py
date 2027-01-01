@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from .loader import Document
 
-MAX_CHARS = 1200   # unos 400 tokens: cabe en los 512 que admite el modelo
+MAX_CHARS = 400    # elegido midiendo 400, 600, 800 y 1200; el modelo de embeddings admite unos 1500
 OVERLAP_LINES = 3  # líneas repetidas entre vecinos, por si la respuesta cae en el corte
 
 

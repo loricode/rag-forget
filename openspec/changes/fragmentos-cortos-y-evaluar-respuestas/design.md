@@ -62,6 +62,10 @@ Se decide con las preguntas `dev`. El nuevo tamaño y presupuesto se adoptan si 
 
 Con 16 preguntas, una diferencia de una o dos no demuestra que haya mejora; por eso se exige no empeorar y ganar claramente en tiempo, que sí se mide bien.
 
+**Resultado:** se adopta 400 con un presupuesto de 2400. Frente a la base mantiene 11 respuestas correctas de 16, baja las invenciones de 2 a 1 y el tiempo de 33 a 13 segundos. La opción de 600 con 3600 se descarta: 9 correctas. En las preguntas `test`, la búsqueda pasa de 9 a 10 de 10.
+
+El reranker relee 24 fragmentos por defecto, un texto equivalente a los 8 de antes. Las mediciones de respuestas se hicieron con 48, que es lo recomendado si se aceptan unos 5 segundos.
+
 ### 6. Resultados guardados pregunta a pregunta
 
 A uno o dos minutos por respuesta, una evaluación puede durar media hora. Cada respuesta se guarda al terminar, junto con la configuración usada, y al repetir la orden se continúa donde se quedó. El archivo queda en `data/`, fuera del repositorio, porque contiene texto del corpus.

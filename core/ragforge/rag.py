@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from .index import Hit
 from .llm import LLM, Usage
 
-BUDGET = 7200  # caracteres de fragmentos que recibe el LLM como mucho
+BUDGET = 2400  # caracteres de fragmentos que recibe el LLM como mucho
 
 SYSTEM = """Respondes preguntas sobre el código y los documentos del usuario, en español.
 

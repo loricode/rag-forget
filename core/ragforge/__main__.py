@@ -35,7 +35,8 @@ def main() -> int:
         p.add_argument("--mode", choices=MODES, help="por defecto, el mejor que admita el almacenamiento")
         p.add_argument("--rerank", action="store_true", help="releer los primeros con otro modelo: más preciso y lento")
         p.add_argument("--pool", type=int, default=RERANK_POOL, help="cuántos relee --rerank")
-        p.add_argument("-k", type=int, default=6, help="cuántos fragmentos usar como mucho")
+        # En ask manda el presupuesto; -k es solo un tope.
+        p.add_argument("-k", type=int, default=6 if name == "search" else 20, help="cuántos fragmentos como mucho")
         if name == "ask":
             p.add_argument("--budget", type=int, default=BUDGET, help="caracteres de fragmentos para el LLM")
     p = commands.add_parser("eval", help="comparar la calidad de los modos de búsqueda")
@@ -51,7 +52,7 @@ def main() -> int:
     p.add_argument("--mode", choices=MODES)
     p.add_argument("--rerank", action="store_true")
     p.add_argument("--pool", type=int, default=RERANK_POOL)
-    p.add_argument("-k", type=int, default=6)
+    p.add_argument("-k", type=int, default=20)
     p.add_argument("--budget", type=int, default=BUDGET)
     args = parser.parse_args()
 

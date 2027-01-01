@@ -55,8 +55,8 @@ python -m ragforge search "¿qué valor tiene WATER_Y?" --mode hybrid
 ```
 
 `--mode` admite `vector` (significado), `text` (palabras) y `hybrid` (las dos; es el predeterminado
-con PostgreSQL). `--rerank` relee los 8 primeros resultados con otro modelo
-(la primera vez descarga unos 600 MB); `--pool 20` hace que relea más.
+con PostgreSQL). `--rerank` relee los 24 primeros resultados con otro modelo
+(la primera vez descarga unos 600 MB); `--pool 48`, la opción recomendada, acierta más y tarda unos 5 s.
 
 La base solo acepta conexiones desde tu equipo, en el puerto 5433. `RAG_DB_PORT` y `RAG_DB_PASSWORD`
 cambian el puerto y la contraseña; la contraseña debe definirse antes del primer arranque.
@@ -117,19 +117,20 @@ Resultados de la fase 2, con 46 archivos y 415 fragmentos (k = 6). Entonces `dev
 | `hybrid` (predeterminado con PostgreSQL) | 0,65 | 0,46 | **0,80** | **0,50** |
 
 Todos los modos tardan unas centésimas de segundo por pregunta. `test` se midió una sola vez, al cerrar
-la fase 2; las 10 preguntas `test` actuales son nuevas y todavía no se han medido.
+la fase 2.
 
-El reranker (`--rerank`) es lo que más mejora. En `dev`, según cuántos resultados relee:
+El reranker (`--rerank`) es lo que más mejora. En aquel `dev`, con fragmentos de 1200 caracteres y según
+cuántos relee:
 
 | `--pool` | recall@6 | MRR | Segundos añadidos (i5-13420H, sin GPU) |
 |---|---|---|---|
 | sin reranker | 0,65 | 0,46 | 0 |
-| 8 (predeterminado) | 0,70 | 0,62 | 2,4 |
+| 8 | 0,70 | 0,62 | 2,4 |
 | 10 | 0,70 | 0,62 | 3,0 |
 | 15 | 0,85 | 0,72 | 4,5 |
 | 20 | 0,90 | 0,76 | 6,1 |
 
-Con otros programas usando la CPU puede tardar varias veces más. No se midió en `test`.
+Con otros programas usando la CPU puede tardar varias veces más.
 
 En `dev`, 0,05 es una sola pregunta; en `test`, 0,1. La búsqueda híbrida supera a la fase 1 en los dos
 conjuntos, pero su ventaja sobre `text` es de una pregunta en `test` y ninguna en `dev`: no es concluyente.
@@ -140,18 +141,29 @@ Encontrar el fragmento no garantiza una buena respuesta. `evals/respuestas.json`
 respuesta, 4 cuya respuesta no está en los documentos y 2 con una premisa falsa.
 
 ```powershell
-python -m ragforge answers --rerank --pool 20
+python -m ragforge answers --rerank --pool 48
 ```
 
 Corrige con reglas, sin otro LLM, y separa los fallos de búsqueda, de lectura y las invenciones. Guarda cada
 respuesta en `data/respuestas/`; si se interrumpe, al repetir la orden continúa donde se quedó.
 
-Línea base con `gemma3:4b` en un i5-13420H sin GPU (fragmentos de 1200 caracteres, 6 por pregunta):
-**11 correctas de 16**, 7 de 9 citas correctas y 33 s por respuesta, casi todos leyendo. Fallos: 1 de búsqueda,
-2 de lectura y 2 invenciones. La comparación con fragmentos más pequeños está en curso.
+### Tamaño de los fragmentos
+
+Se compararon fragmentos de 400, 600, 800 y 1200 caracteres, siempre con reranker leyendo unos 16 000
+caracteres. Las respuestas son de `gemma3:4b` en un i5-13420H sin GPU:
+
+| Fragmento / texto para el LLM | Búsqueda `dev` (30) | Búsqueda `test` (10) | Respuestas (16) | Citas correctas | Segundos del LLM |
+|---|---|---|---|---|---|
+| 1200 / 7200 (anterior) | 25 | 9 | 11 | 7 de 9 | 33 |
+| 600 / 3600 | 27 | no medido | 9 | 6 de 6 | 19 |
+| **400 / 2400 (predeterminado)** | **28** | **10** | 11 | **8 de 8** | **13** |
+
+Con 400 las respuestas correctas no aumentan, pero llegan en menos de la mitad de tiempo. De sus 5 fallos,
+4 son de lectura (el texto llegó y el modelo no lo usó bien) y 1 es una invención: lo que falta por mejorar
+ya no es la búsqueda, sino el prompt o el modelo.
 
 `RAG_CHUNK_CHARS` cambia el tamaño de los fragmentos (obliga a volver a indexar) y `--budget`, los caracteres
-que recibe el LLM como mucho.
+que recibe el LLM como mucho. Las 10 preguntas `test` ya se han visto: el próximo cambio necesita otras.
 
 ## Límites
 
