@@ -1,5 +1,5 @@
 import pytest
-from ejercicios import cosine, is_correct, is_empty_answer, recall_at_k, rrf, split_lines, top_k
+from ejercicios import Step, cosine, is_correct, is_empty_answer, recall_at_k, rrf, split_lines, top_k
 
 
 def test_1_cosine():
@@ -53,3 +53,14 @@ def test_7_is_empty_answer():
         assert is_empty_answer(empty), empty
     for full in ("5 [3]", "Sí.", "Son cinco [5]", "No lo encuentro en los documentos."):
         assert not is_empty_answer(full), full
+
+
+def test_8_step():
+    clean = Step(str.strip)
+    assert clean.invoke("  hola ") == "hola"
+    chain = clean | str.upper | Step(len)
+    assert chain.invoke("  hola ") == 4
+    assert clean.invoke(" a ") == "a"  # unir pasos no cambia los originales
+    double_then_add, add_then_double = Step(lambda x: x * 2) | (lambda x: x + 1), Step(lambda x: x + 1) | (lambda x: x * 2)
+    assert (double_then_add.invoke(5), add_then_double.invoke(5)) == (11, 12)
+    assert (Step(lambda x: x + 1) | (Step(lambda x: x * 2) | (lambda x: x - 3))).invoke(1) == 1

@@ -7,8 +7,8 @@ Está hecho desde cero y por fases, para entender cada pieza antes de usar un fr
 |---|---|---|
 | 1 | RAG en Python puro | ✅ |
 | 2 | PostgreSQL + pgvector, búsqueda híbrida, 30 preguntas de prueba | ✅ |
-| 3 | Motor vectorial en C++ (SIMD, HNSW) con pybind11 | |
-| 4 | El mismo RAG con LangChain | |
+| 3 | Motor vectorial en C++ (SIMD, HNSW) con pybind11 | Aplazada |
+| 4 | El mismo RAG con LangChain, comparado con el propio | ✅ |
 | 5 | Agente con LangGraph | |
 | 6 | API en ASP.NET Core y chat en React | |
 
@@ -90,7 +90,7 @@ Y para la fase 2:
 Escribe tú las piezas clave en `core/ejercicios/ejercicios.py` y compruébalas:
 
 ```powershell
-python -m pytest core/ejercicios   # los 4 primeros fallan hasta que los resuelvas; 5 a 7 traen solución
+python -m pytest core/ejercicios   # los 4 primeros fallan hasta que los resuelvas; 5 a 8 traen solución
 python -m pytest core/tests        # tests rápidos, sin Docker ni modelos
 python -m pytest core/tests -m postgres   # con la base de datos en marcha
 ```
@@ -184,6 +184,34 @@ ya no es la búsqueda, sino el prompt o el modelo.
 
 `RAG_CHUNK_CHARS` cambia el tamaño de los fragmentos (obliga a volver a indexar) y `--budget`, los caracteres
 que recibe el LLM como mucho. Las 10 preguntas `test` ya se han visto: el próximo cambio necesita otras.
+
+### El mismo RAG con LangChain
+
+```powershell
+pip install -e "core[langchain]"
+python -m ragforge ask "¿cómo se gana una vida?" --pipeline langchain --debug
+python -m ragforge ask "¿cómo se gana una vida?" --pipeline langchain-basic --folder C:\ruta\a\tu\proyecto
+```
+
+`langchain` busca con el código propio y responde con una cadena de LangChain. `langchain-basic` también trocea
+y busca con LangChain, solo por significado, como en un tutorial. Con las preguntas `dev` y `ministral-3:3b`:
+
+| Versión | Búsqueda (30) | Respuestas (24) | Citas correctas |
+|---|---|---|---|
+| `native` (predeterminada) | 28 | 19 | 13 de 14 |
+| `langchain` | 28 | 19 | 13 de 14 |
+| `langchain-basic` | 22 | 15 | 7 de 10 |
+
+- **El framework no cambia el resultado:** con el mismo prompt y los mismos fragmentos, las 24 respuestas son
+  idénticas. Lo que mejora las respuestas es la búsqueda por palabras y el reranker, que LangChain también permite.
+- **Ahorra código** al trocear (17 líneas en lugar de 39), pero no al responder (55 en lugar de 47): las citas,
+  las respuestas vacías y los errores comprensibles hay que escribirlos igual.
+- **Cuesta** 16 paquetes y entre 1 y 2 segundos más de arranque.
+- **Compensa** para cambiar de proveedor o de almacén sin reescribir, o para pasar a agentes con LangGraph. Para un
+  RAG pequeño como este, no hace falta.
+
+LangChain instala LangSmith, que puede enviar tus preguntas y fragmentos a la nube. Aquí está bloqueado, aunque
+`LANGSMITH_TRACING` esté activada en el equipo.
 
 ## Límites
 

@@ -17,6 +17,7 @@ from .search import (MODES, RERANK_POOL, CrossEncoderReranker, open_store, retri
                      store_name)
 
 ROOT = Path(__file__).resolve().parents[2]
+PIPELINES = ("native", "langchain", "langchain-basic")
 
 
 def main() -> int:
@@ -39,6 +40,8 @@ def main() -> int:
         p.add_argument("-k", type=int, default=6 if name == "search" else 20, help="cuántos fragmentos como mucho")
         if name == "ask":
             p.add_argument("--budget", type=int, default=BUDGET, help="caracteres de fragmentos para el LLM")
+            p.add_argument("--debug", action="store_true", help="ver los pasos de la cadena de LangChain")
+            add_pipeline(p)
     p = commands.add_parser("eval", help="comparar la calidad de los modos de búsqueda")
     p.add_argument("file", type=Path, nargs="?", default=ROOT / "evals" / "busqueda.json")
     p.add_argument("--split", choices=("dev", "test"), default="dev", help="test: solo al cerrar una fase")
@@ -47,6 +50,7 @@ def main() -> int:
     p.add_argument("--pool", type=int, default=RERANK_POOL, help="cuántos relee --rerank")
     p.add_argument("-k", type=int, default=6)
     p.add_argument("--budget", type=int, help="contar solo los fragmentos que caben en estos caracteres")
+    add_pipeline(p)
     p = commands.add_parser("answers", help="evaluar las respuestas del LLM (lento, se puede reanudar)")
     p.add_argument("file", type=Path, nargs="?", default=ROOT / "evals" / "respuestas.json")
     p.add_argument("--split", choices=SPLITS, default="dev", help="test: solo al cerrar una fase")
@@ -55,6 +59,7 @@ def main() -> int:
     p.add_argument("--pool", type=int, default=RERANK_POOL)
     p.add_argument("-k", type=int, default=20)
     p.add_argument("--budget", type=int, default=BUDGET)
+    add_pipeline(p)
     args = parser.parse_args()
 
     try:
@@ -65,28 +70,61 @@ def main() -> int:
     return 0
 
 
+def add_pipeline(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--pipeline", choices=PIPELINES, default="native",
+                   help="native: código propio; langchain: responde LangChain; langchain-basic: también busca")
+    p.add_argument("--folder", type=Path, help="carpeta que lee langchain-basic, que no guarda índice")
+
+
+def load_langchain():
+    """Solo se importa si se pide: es opcional y tarda."""
+    try:
+        from . import langchain_rag
+    except ImportError as e:
+        raise ValueError('Falta LangChain. Instálalo con: pip install -e "core[langchain]"') from e
+    return langchain_rag
+
+
 def run(args: argparse.Namespace) -> None:
     if args.command == "index":
         index(args)
         return
     llm = make_llm() if args.command in ("ask", "answers") else None  # lo primero: si está mal configurado, avisa ya
-    store = open_store(args.data)
+    pipeline = getattr(args, "pipeline", "native")
+    lc = load_langchain() if pipeline != "native" else None
+    if getattr(args, "debug", False) and not lc:
+        raise ValueError("--debug muestra los pasos de LangChain: añade --pipeline langchain")
+    if pipeline == "langchain-basic":
+        if not args.folder:
+            raise ValueError("langchain-basic no guarda índice: indica la carpeta con --folder")
+        print("Troceando y calculando embeddings con LangChain...", file=sys.stderr, flush=True)
+        store = lc.BasicStore(args.folder, E5Embedder())
+    else:
+        store = open_store(args.data)
     if args.command == "eval":
-        compare(args, store)
+        compare(args, store, lc)
         return
     if args.command == "answers":
-        evaluate_answers(args, store, llm)
+        evaluate_answers(args, store, llm, lc)
         return
 
     mode = args.mode or store.modes[-1]
     reranker = CrossEncoderReranker() if args.rerank else None
-    hits = retrieve(store, args.question, E5Embedder(), args.k, mode, reranker, args.pool)
+    embedder = E5Embedder()
+
+    def find(question: str) -> list:
+        return retrieve(store, question, embedder, args.k, mode, reranker, args.pool)
+
     if args.command == "search":
+        hits = find(args.question)
         for n, hit in enumerate(hits, start=1):
             preview = " ".join(hit.chunk.text.split())[:160]
             print(f"[{n}] {hit.score:.3f}  {hit.chunk.source}\n      {preview}")
         return
-    answer = ask(args.question, fit_budget(hits, args.budget), llm)
+    if lc:
+        answer = lc.run_rag(args.question, lambda q: fit_budget(find(q), args.budget), llm, args.debug)
+    else:
+        answer = ask(args.question, fit_budget(find(args.question), args.budget), llm)
     if is_empty_answer(answer.text):
         print("Aviso: el modelo no redactó una respuesta. Mira las fuentes o cambia la pregunta.")
     else:
@@ -119,7 +157,7 @@ def index(args: argparse.Namespace) -> None:
     print(f"Listo en {time.perf_counter() - begin:.1f} s")
 
 
-def compare(args: argparse.Namespace, store) -> None:
+def compare(args: argparse.Namespace, store, lc=None) -> None:
     cases, impossible = split_valid(load_cases(args.file, args.split), store.has)
     for case in impossible:
         print(f"Mal definida, no se cuenta: «{case.question}» (ningún fragmento de {case.path} "
@@ -135,24 +173,29 @@ def compare(args: argparse.Namespace, store) -> None:
         variants.append((f"{modes[-1]}+rerank", modes[-1], reranker))
 
     def search(question: str, mode: str, reranker) -> list:
-        hits = retrieve(store, question, embedder, args.k, mode, reranker, args.pool)
+        def find(q: str) -> list:
+            return retrieve(store, q, embedder, args.k, mode, reranker, args.pool)
+
+        hits = lc.search(question, find) if lc else find(question)
         return hits if args.budget is None else fit_budget(hits, args.budget)
 
     results = [evaluate(name, cases, lambda q: search(q, mode, reranker)) for name, mode, reranker in variants]
     print(f"Conjunto «{args.split}», {len(cases)} preguntas\n\n{report(cases, results, args.k)}")
 
 
-def evaluate_answers(args: argparse.Namespace, store, llm) -> None:
+def evaluate_answers(args: argparse.Namespace, store, llm, lc=None) -> None:
     cases = load_answer_cases(args.file, args.split)
     mode = args.mode or store.modes[-1]
 
     def measure(question: str, hits: list) -> dict:
         if isinstance(llm, OllamaLLM):
             llm.unload()  # entre preguntas, no entre una respuesta y su reintento
-        return answer_one(question, hits, llm)
+        return answer_one(question, hits, llm, lc.ask if lc else ask)
 
     settings = {"llm": type(llm).__name__, "model": llm.model, "corpus": store.fingerprint(), "mode": mode,
                 "rerank": args.pool if args.rerank else 0, "k": args.k, "budget": args.budget}
+    if lc:  # en native no se añade nada, para seguir usando las evaluaciones ya guardadas
+        settings |= {"pipeline": args.pipeline, "langchain": lc.VERSION}
     file = results_file(args.data / "respuestas", settings)
     done = read_results(file)
     pending = [c for c in cases if c.question not in done]

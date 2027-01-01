@@ -127,7 +127,7 @@ def read_results(file: Path) -> dict[str, dict]:
     return results
 
 
-def answer_one(question: str, hits: list[Hit], llm: LLM) -> dict:
+def answer_one(question: str, hits: list[Hit], llm: LLM, ask=ask) -> dict:
     answer = ask(question, hits, llm)
     return {"question": question, "answer": answer.text, "first": answer.first,
             "cited": answer.cited, "invalid": answer.invalid,

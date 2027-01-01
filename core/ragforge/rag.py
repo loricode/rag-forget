@@ -65,7 +65,7 @@ def is_empty_answer(text: str) -> bool:
     return not any(c.isalnum() for c in re.sub(r"\[\d+(?:\s*,\s*\d+)*\]", "", text))
 
 
-def _add(a: Usage | None, b: Usage | None) -> Usage | None:
+def add_usage(a: Usage | None, b: Usage | None) -> Usage | None:
     if a is None or b is None:
         return None
     return Usage(a.read_tokens + b.read_tokens, a.read_seconds + b.read_seconds,
@@ -79,5 +79,5 @@ def ask(question: str, hits: list[Hit], llm: LLM) -> Answer:
     if is_empty_answer(text):  # una sola vez: si insiste, se avisa al usuario
         first = text
         reply = llm.generate(SYSTEM, prompt + RETRY)
-        text, usage = reply.text.strip(), _add(usage, reply.usage)
+        text, usage = reply.text.strip(), add_usage(usage, reply.usage)
     return Answer(text, hits, *check_citations(text, len(hits)), usage, first)

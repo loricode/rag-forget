@@ -78,3 +78,25 @@ def is_empty_answer(text: str) -> bool:
     Pista: quita las citas con re.sub y mira si queda algún carácter con str.isalnum().
     """
     return not any(c.isalnum() for c in CITATION.sub("", text))
+
+
+class Step:
+    """8. (Fase 4) Un paso de una cadena, como los Runnable de LangChain.
+
+    - Step(f).invoke(x) devuelve f(x).
+    - a | b es otro Step que entrega la salida de a a la entrada de b.
+    - a | f también vale si f es una función normal.
+    Ejemplo: (Step(str.strip) | str.upper | len).invoke("  hola ") -> 4
+    Pista: Python llama a a.__or__(b) cuando escribes a | b.
+    """
+
+    def __init__(self, function):
+        self.function = function
+
+    def invoke(self, value):
+        return self.function(value)
+
+    def __or__(self, other):
+        following = other if isinstance(other, Step) else Step(other)
+        # Un paso nuevo que ejecuta los dos: así los originales no cambian.
+        return Step(lambda value: following.invoke(self.invoke(value)))
