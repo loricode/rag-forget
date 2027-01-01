@@ -13,7 +13,7 @@ from pathlib import Path
 from .chunker import Chunk
 from .index import Hit
 from .llm import LLM
-from .rag import RETRY, SYSTEM, ask, build_prompt, is_empty_answer
+from .rag import MEMORY, MEMORY_LIMIT, RETRY, SYSTEM, ask, build_prompt, is_empty_answer
 
 KINDS = ("answerable", "absent", "false_premise")
 SPLITS = ("dev", "test", "seen")
@@ -33,13 +33,27 @@ class AnswerCase:
     split: str = ""  # dev: para decidir; test: se mide una vez, al final; seen: test ya gastadas
 
 
-def load_answer_cases(file: Path, split: str = "dev") -> list[AnswerCase]:
-    cases = [AnswerCase(**c) for c in json.loads(file.read_text(encoding="utf-8"))]
+GROUPS = {"follow": "siguen el tema", "switch": "cambian de tema", "absent": "sin respuesta",
+          "vague": "sin palabras que buscar"}
+
+
+@dataclass(frozen=True)
+class FollowUp(AnswerCase):
+    """Una pregunta que viene después de otra. El turno anterior está escrito: así solo cambia lo que se mide."""
+    before: str = ""
+    reply: str = ""
+    group: str = ""
+
+
+def load_answer_cases(file: Path, split: str = "dev", kind: type = AnswerCase) -> list:
+    cases = [kind(**c) for c in json.loads(file.read_text(encoding="utf-8"))]
     for c in cases:
         if c.kind not in KINDS or (c.kind != "absent" and not (c.expect and c.evidence)):
             raise ValueError(f"Pregunta mal definida: «{c.question}»")
         if c.split not in SPLITS:
             raise ValueError(f"Falta indicar si es dev, test o seen: «{c.question}»")
+        if kind is FollowUp and not (c.before and c.reply and c.group in GROUPS):
+            raise ValueError(f"Falta el turno anterior o el grupo: «{c.question}»")
     cases = [c for c in cases if c.split == split]
     if not cases:
         raise ValueError(f"No hay preguntas {split} en {file}")
@@ -60,7 +74,8 @@ def _mentions(text: str, phrase: str) -> bool:
 
 def is_correct(answer: str, expect: list[list[str]], forbid: list[str] = ()) -> bool:
     # Fuera las citas: si no, `[5]` contaría como la respuesta «5».
-    text = _plain(re.sub(r"\[\d+(?:\s*,\s*\d+)*\]", " ", answer))
+    # Y fuera la negrita: «menos de **8**» tiene que leerse «menos de 8».
+    text = _plain(re.sub(r"\[\d+(?:\s*,\s*\d+)*\]", " ", answer).replace("**", ""))
     return (all(any(_mentions(text, option) for option in group) for group in expect)
             and not any(_mentions(text, word) for word in forbid))
 
@@ -181,4 +196,42 @@ def summary(cases: list[AnswerCase], results: dict[str, dict]) -> str:
                      f"Máximo: {max(u['read_seconds'] + u['write_seconds'] for u in usages):.0f} s")
     if len(grades) < len(cases):
         lines.append(f"Incompleta: faltan {len(cases) - len(grades)} preguntas")
+    return "\n".join(lines)
+
+
+# --- preguntas de seguimiento ---
+
+def memory_id() -> str:
+    """Huella de cómo se entrega el turno anterior."""
+    return hashlib.sha256(f"{MEMORY}|{MEMORY_LIMIT}".encode()).hexdigest()[:12]
+
+
+def compare_memory(cases: list[FollowUp], without: dict[str, dict], with_memory: dict[str, dict]) -> str:
+    lines = [f"{'':25} {'sin memoria':>12} {'con memoria':>12}"]
+
+    def outcomes(results: dict[str, dict], group: list[FollowUp]) -> list[str]:
+        return [grade(c, r["answer"], r["texts"], r["cited"]).outcome for c in group if (r := results.get(c.question))]
+
+    def row(name: str, value) -> str:
+        return f"{name:25} {value(without):>12} {value(with_memory):>12}"
+
+    for key, name in GROUPS.items():
+        group = [c for c in cases if c.group == key]
+        if group:
+            lines.append(row(name, lambda r: f"{outcomes(r, group).count('ok')} de {len(group)}"))
+    lines.append(row("Total", lambda r: f"{outcomes(r, cases).count('ok')} de {len(cases)}"))
+    lines.append(row("Invenciones", lambda r: str(outcomes(r, cases).count("invention"))))
+
+    def seconds(results: dict[str, dict]) -> str:
+        used = [u["read_seconds"] + u["write_seconds"] for c in cases
+                if (r := results.get(c.question)) and (u := r["usage"])]
+        return f"{sum(used) / len(used):.0f} s" if used else "-"
+
+    lines += [row("Media del LLM", seconds), ""]
+    for c in cases:
+        lines.append(f"[{GROUPS[c.group]}] {c.before} -> {c.question}")
+        for name, results in (("sin", without), ("con", with_memory)):
+            if r := results.get(c.question):
+                outcome = grade(c, r["answer"], r["texts"], r["cited"]).outcome
+                lines.append(f"   {name} {outcome:9} {' '.join(r['answer'].split())[:260]}")
     return "\n".join(lines)

@@ -111,3 +111,15 @@ def next_step(tries: int, denies: bool, seconds: float, limit: float = 60) -> st
     Pista: piensa primero en todo lo que obliga a parar. Así el agente no puede quedarse dando vueltas.
     """
     raise NotImplementedError
+
+
+def remember(turns: list[tuple[str, str, bool]], limit: int = 600) -> str:
+    """10. (Fase 6) ¿Qué recuerda el chat para entender «¿y al tiburón?»?
+
+    - Cada turno es (pregunta, respuesta, completa). Usa solo el ÚLTIMO con completa=True; si no hay, devuelve "".
+    - Quita las citas de la respuesta, con el espacio de delante: «Gira [1].» -> «Gira.»
+    - Formato: "Usuario: <pregunta>\\nAsistente: <respuesta>"
+    - Si mide más de `limit` caracteres, recórtalo y termina en «…», sin pasar del límite contando el «…».
+    Pista: reversed() para empezar por el final, y CITATION precedido de \\s* para las citas.
+    """
+    raise NotImplementedError

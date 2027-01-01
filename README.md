@@ -10,7 +10,7 @@ Está hecho desde cero y por fases, para entender cada pieza antes de usar un fr
 | 3 | Motor vectorial en C++ (SIMD, HNSW) con pybind11 | Aplazada |
 | 4 | El mismo RAG con LangChain, comparado con el propio | ✅ |
 | 5 | Agente con LangGraph, medido frente al propio | ✅ |
-| 6 | API en ASP.NET Core y chat en React | |
+| 6 | API en ASP.NET Core y chat en React | ✅ |
 
 ## Instalar
 
@@ -62,6 +62,33 @@ La base solo acepta conexiones desde tu equipo, en el puerto 5433. `RAG_DB_PORT`
 cambian el puerto y la contraseña; la contraseña debe definirse antes del primer arranque.
 `docker compose down` la apaga y conserva los datos; con `-v` también los borra.
 
+### El chat
+
+![Una respuesta del chat sobre el código de rag-forge, con la fuente 1 abierta](docs/chat.png)
+
+Necesita Docker, Ollama, el SDK de .NET 10, Node 24 y tu proyecto indexado en PostgreSQL (apartado anterior). La primera vez hay que compilar la parte web:
+
+```powershell
+cd web; npm install; npm run build; cd ..
+python -m ragforge chat      # arranca la base de datos, los modelos y la API, y abre el navegador
+```
+
+Ctrl+C detiene el servicio y la API; la base de datos sigue en marcha. Las conversaciones se guardan en tu PostgreSQL.
+Cada pregunta se responde por separado, salvo que marques **Sigue el tema anterior**: entonces se busca también con la
+pregunta anterior y el modelo recibe su respuesta. Viene desmarcada porque, al medirla, ayudaba a seguir un tema pero
+empeoraba al cambiar de él. En las 6 parejas `test` donde se usaría acierta 4 con ella y 3 sin ella: ayuda, pero son
+pocas preguntas.
+
+Solo funciona desde tu equipo y responde una pregunta a la vez. Conviene tener unos 5 GB de RAM libres antes de
+abrirlo: el modelo ocupa entre 3 y 4 GB y el servicio, alrededor de 1,5.
+
+```
+navegador (React) ─> API en C# :5080 ─> servicio Python :8000 ─> Ollama
+                         └─ conversaciones ─> PostgreSQL <─ índice ─┘
+```
+
+Para cambiar la parte web: `python -m ragforge chat` en una terminal y `npm run dev`, dentro de `web/`, en otra.
+
 ## Cómo funciona
 
 ```
@@ -90,9 +117,11 @@ Y para la fase 2:
 Escribe tú las piezas clave en `core/ejercicios/ejercicios.py` y compruébalas:
 
 ```powershell
-python -m pytest core/ejercicios   # los 4 primeros y el 9 fallan hasta que los resuelvas; 5 a 8 traen solución y el 9 es para ti
+python -m pytest core/ejercicios   # 1 a 4, 9 y 10 son para ti y fallan hasta que los resuelvas; 5 a 8 traen solución
 python -m pytest core/tests        # tests rápidos, sin Docker ni modelos
 python -m pytest core/tests -m postgres   # con la base de datos en marcha
+cd api; dotnet test                       # la API; con la base en marcha, además: dotnet test --explicit only
+cd web; npm test                          # el chat
 ```
 
 Después, experimenta: cambia `MAX_CHARS` en `chunker.py` o quita los prefijos `query:` y `passage:`

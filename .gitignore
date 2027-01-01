@@ -5,3 +5,8 @@ __pycache__/
 .env
 # Índices generados: contienen el texto de tus documentos, no se suben.
 data/
+# C# y React
+bin/
+obj/
+node_modules/
+api/RagForge.Api/wwwroot/

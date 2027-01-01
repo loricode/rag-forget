@@ -3,8 +3,19 @@ Permite hacer preguntas de seguimiento que solo se entienden con la conversació
 
 ## ADDED Requirements
 
+### Requirement: Memoria a petición
+El sistema MUST tratar cada pregunta por separado salvo que el usuario indique que sigue el tema anterior.
+
+#### Scenario: Sin indicarlo
+- **WHEN** se hace una segunda pregunta sin marcar que sigue el tema
+- **THEN** la búsqueda y el prompt son los mismos que en una conversación nueva
+
+#### Scenario: Primera pregunta de la conversación
+- **WHEN** todavía no hay ninguna respuesta completa
+- **THEN** la opción no está disponible
+
 ### Requirement: Último turno como contexto
-Con la memoria activada, el sistema MUST entregar al modelo la última pregunta y su respuesta, con un límite de caracteres y sin números de cita. Los turnos interrumpidos o con error MUST NOT usarse.
+Cuando la pregunta sigue el tema anterior, el sistema MUST entregar al modelo la última pregunta y su respuesta, con un límite de caracteres y sin números de cita. Los turnos interrumpidos o con error MUST NOT usarse.
 
 #### Scenario: Pregunta de seguimiento
 - **WHEN** tras «¿Cómo se derrota al erizo?» se pregunta «¿Y al tiburón?»
@@ -18,12 +29,20 @@ Con la memoria activada, el sistema MUST entregar al modelo la última pregunta 
 - **WHEN** el turno anterior supera el límite
 - **THEN** se recorta sin quitar fragmentos de la pregunta nueva
 
-### Requirement: Búsqueda sin historial
-El sistema MUST buscar solo con la pregunta nueva.
+### Requirement: Búsqueda con las dos preguntas
+Cuando la pregunta sigue el tema anterior, el sistema MUST buscar con la pregunta nueva y con la anterior y la nueva unidas, y MUST alternar los resultados sin repetir fragmentos, empezando por los de la pregunta nueva. En los demás casos MUST hacer una sola búsqueda.
+
+#### Scenario: Pregunta sin palabras que buscar
+- **WHEN** tras «¿Cómo se abre el arco en la isla de un jefe?» se pregunta «¿Y eso cómo se hace?»
+- **THEN** se entregan también fragmentos encontrados con la pregunta anterior
 
 #### Scenario: Cambio de tema
-- **WHEN** tras preguntar por el tiburón se pregunta por la biblioteca de red
-- **THEN** los fragmentos son los mismos que en una conversación nueva
+- **WHEN** la pregunta nueva no tiene relación con la anterior
+- **THEN** el primer fragmento es el mismo que en una conversación nueva
+
+#### Scenario: Primera pregunta
+- **WHEN** no hay turno anterior
+- **THEN** se hace una búsqueda y los fragmentos no cambian
 
 ### Requirement: El historial no es una fuente
 El sistema MUST indicar al modelo que el turno anterior solo sirve para entender la pregunta. Las citas MUST referirse únicamente a los fragmentos de la pregunta actual.

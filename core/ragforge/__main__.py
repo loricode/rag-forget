@@ -1,20 +1,23 @@
 """Línea de comandos: python -m ragforge index|search|ask|eval|answers"""
 import argparse
+import os
 import sys
 import time
+from functools import partial
 from pathlib import Path
 
-from .answers import (SPLITS, answer_one, load_answer_cases, read_results, results_file, save_result,
-                      summary)
+from .answers import (SPLITS, FollowUp, answer_one, compare_memory, load_answer_cases, memory_id, read_results,
+                      results_file, save_result, summary)
 from .chunker import chunk_documents
 from .embedder import E5Embedder
 from .evaluate import evaluate, load_cases, report, split_valid
 from .index import VectorIndex
 from .llm import LLMError, OllamaLLM, make_llm
 from .loader import load_documents
-from .rag import BUDGET, ask, fit_budget, is_empty_answer
+from .power import full_speed
+from .rag import BUDGET, Turn, ask, fit_budget, is_empty_answer, remember
 from .search import (MODES, RERANK_POOL, CrossEncoderReranker, open_store, retrieve,
-                     store_name)
+                     retrieve_follow_up, store_name)
 
 ROOT = Path(__file__).resolve().parents[2]
 PIPELINES = ("native", "langchain", "langchain-basic", "agent")
@@ -24,6 +27,7 @@ def main() -> int:
     # En Windows la salida redirigida no usa UTF-8 y las tildes saldrían rotas.
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
+    full_speed()
 
     parser = argparse.ArgumentParser(prog="ragforge", description="Pregunta a tu código y tus documentos")
     parser.add_argument("--data", type=Path, default=ROOT / "data", help="carpeta del índice en archivos")
@@ -60,6 +64,22 @@ def main() -> int:
     p.add_argument("-k", type=int, default=20)
     p.add_argument("--budget", type=int, default=BUDGET)
     add_pipeline(p)
+    p = commands.add_parser("followups", help="comparar preguntas de seguimiento con y sin memoria (lento)")
+    p.add_argument("file", type=Path, nargs="?", default=ROOT / "evals" / "conversaciones.json")
+    p.add_argument("--split", choices=("dev", "test"), default="dev", help="test: solo al cerrar una fase")
+    p.add_argument("--mode", choices=MODES)
+    p.add_argument("--rerank", action="store_true")
+    p.add_argument("--pool", type=int, default=RERANK_POOL)
+    p.add_argument("-k", type=int, default=20)
+    p.add_argument("--budget", type=int, default=BUDGET)
+    for name, text in (("chat", "abrir el chat en el navegador (arranca todo lo necesario)"),
+                       ("serve", "solo el servicio interno del chat, accesible desde este equipo")):
+        p = commands.add_parser(name, help=text)
+        p.add_argument("--port", type=int, default=8000, help="puerto del servicio interno")
+        p.add_argument("--no-rerank", action="store_true", help="buscar más rápido y con menos RAM, pero peor")
+        p.add_argument("--pool", type=int, default=48)
+        if name == "chat":
+            p.add_argument("--no-browser", action="store_true", help="no abrir el navegador")
     args = parser.parse_args()
 
     try:
@@ -94,7 +114,10 @@ def run(args: argparse.Namespace) -> None:
     if args.command == "index":
         index(args)
         return
-    llm = make_llm() if args.command in ("ask", "answers") else None  # lo primero: si está mal configurado, avisa ya
+    if args.command in ("chat", "serve"):
+        serve(args)
+        return
+    llm = make_llm() if args.command in ("ask", "answers", "followups") else None  # lo primero: si está mal configurado, avisa ya
     pipeline = getattr(args, "pipeline", "native")
     lc = load_pipeline(pipeline) if pipeline != "native" else None
     if getattr(args, "debug", False) and not lc:
@@ -111,6 +134,9 @@ def run(args: argparse.Namespace) -> None:
         return
     if args.command == "answers":
         evaluate_answers(args, store, llm, lc)
+        return
+    if args.command == "followups":
+        evaluate_followups(args, store, llm)
         return
 
     mode = args.mode or store.modes[-1]
@@ -224,6 +250,64 @@ def evaluate_answers(args: argparse.Namespace, store, llm, lc=None) -> None:
             print(f"Control: leer la primera pregunta tardó {first['usage']['read_seconds']:.0f} s al empezar "
                   f"y {again['read_seconds']:.0f} s al terminar")
     print("\n" + summary(cases, read_results(file)))
+
+
+def evaluate_followups(args: argparse.Namespace, store, llm) -> None:
+    cases = load_answer_cases(args.file, args.split, FollowUp)
+    mode = args.mode or store.modes[-1]
+    settings = {"llm": type(llm).__name__, "model": llm.model, "corpus": store.fingerprint(), "mode": mode,
+                "rerank": args.pool if args.rerank else 0, "k": args.k, "budget": args.budget}
+    folder = args.data / "respuestas"
+    files = {"": results_file(folder, settings | {"followups": "sin memoria"}),
+             "memoria": results_file(folder, settings | {"followups": memory_id(), "search": "alterna"})}
+    pending = [(c, name) for c in cases for name, file in files.items() if c.question not in read_results(file)]
+    print(f"{len(cases)} parejas, {len(pending)} respuestas pendientes")
+    if pending:
+        embedder = E5Embedder()
+        reranker = CrossEncoderReranker() if args.rerank else None
+
+        def find(question: str) -> list:
+            return retrieve(store, question, embedder, args.k, mode, reranker, args.pool)
+
+        found = [fit_budget(retrieve_follow_up(find, c.question, c.before if name else ""), args.budget)
+                 for c, name in pending]
+        embedder = reranker = None  # `find` aún los nombra: así se libera la RAM antes de usar el LLM
+        for n, ((case, name), hits) in enumerate(zip(pending, found), start=1):
+            memory = remember([Turn(case.before, case.reply)]) if name else ""
+            if isinstance(llm, OllamaLLM):
+                llm.unload()
+            save_result(files[name], answer_one(case.question, hits, llm, partial(ask, memory=memory)))
+            print(f"[{n}/{len(pending)}] {name or 'sin memoria':11} {case.question}", flush=True)
+    print("\n" + compare_memory(cases, *(read_results(f) for f in files.values())))
+
+
+def serve(args: argparse.Namespace) -> None:
+    from . import launcher
+    from .server import Engine, Server
+
+    chat = args.command == "chat"
+    if chat:
+        os.environ["RAG_STORE"] = "postgres"  # las conversaciones ya lo necesitan, y busca mejor
+        dll = launcher.prepare(ROOT)
+    llm = make_llm()
+    print("Cargando los modelos...", flush=True)
+    embedder = E5Embedder()
+    reranker = None if args.no_rerank else CrossEncoderReranker()
+    embedder.query("calentar")
+    api = None
+    with Server(Engine(args.data, llm, embedder, reranker, args.pool), args.port) as server:
+        try:
+            if chat:
+                api = launcher.start_api(ROOT, dll, args.port)
+            print(f"Listo en {launcher.URL if chat else f'http://127.0.0.1:{args.port}'}. Ctrl+C para detenerlo.", flush=True)
+            if chat and not args.no_browser:
+                launcher.open_browser()
+            server.serve_forever()
+        except KeyboardInterrupt:
+            print("Detenido")
+        finally:
+            if api:
+                launcher.stop(api)
 
 
 if __name__ == "__main__":

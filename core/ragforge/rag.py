@@ -1,9 +1,10 @@
 """Paso 6: de los fragmentos a la respuesta. Construir el prompt -> generar -> comprobar las citas."""
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 from .index import Hit
-from .llm import LLM, Usage
+from .llm import LLM, Cancel, Reply, Usage
 
 BUDGET = 2400  # caracteres de fragmentos que recibe el LLM como mucho
 
@@ -18,6 +19,19 @@ SYSTEM = """Respondes preguntas sobre el código y los documentos del usuario, e
 # Se añade al final de la pregunta cuando la respuesta solo trae citas. Con temperatura 0, repetir la
 # misma petición daría lo mismo; añadir al final permite a Ollama reutilizar lo que ya leyó.
 RETRY = "\n\nContesta con una frase completa que diga la respuesta, no solo con números de fragmento."
+
+
+# El turno anterior va antes de la pregunta. Sirve para entender «¿y al tiburón?», no para responder.
+MEMORY_LIMIT = 600  # caracteres: cada uno añade tiempo de lectura
+MEMORY = ("Turno anterior de la conversación. Úsalo solo para entender la pregunta: no es una fuente.\n{turn}\n\n")
+CITATION = re.compile(r"\s*\[\d+(?:\s*,\s*\d+)*\]")
+
+
+@dataclass(frozen=True)
+class Turn:
+    question: str
+    answer: str
+    complete: bool = True  # False: se detuvo a medias o falló
 
 
 @dataclass(frozen=True)
@@ -43,12 +57,22 @@ def fit_budget(hits: list[Hit], budget: int) -> list[Hit]:
     return hits
 
 
-def build_prompt(question: str, hits: list[Hit]) -> str:
+def remember(turns: list[Turn], limit: int = MEMORY_LIMIT) -> str:
+    """El último turno completo, sin citas (sus números son de otros fragmentos) y recortado. "" si no hay."""
+    last = next((t for t in reversed(turns) if t.complete), None)
+    if last is None:
+        return ""
+    text = f"Usuario: {last.question}\nAsistente: {CITATION.sub('', last.answer)}"
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+
+
+def build_prompt(question: str, hits: list[Hit], memory: str = "") -> str:
     fragments = "\n\n".join(
         f"[{n}] {hit.chunk.source}\n{hit.chunk.text}" for n, hit in enumerate(hits, start=1)
     )
     # Primero los fragmentos y al final la pregunta: suele funcionar mejor con contextos largos.
-    return f"<fragmentos>\n{fragments}\n</fragmentos>\n\nPregunta: {question}"
+    before = MEMORY.format(turn=memory) if memory else ""
+    return f"<fragmentos>\n{fragments}\n</fragmentos>\n\n{before}Pregunta: {question}"
 
 
 def check_citations(text: str, total: int) -> tuple[list[int], list[int]]:
@@ -73,8 +97,8 @@ def add_usage(a: Usage | None, b: Usage | None) -> Usage | None:
                  a.write_tokens + b.write_tokens, a.write_seconds + b.write_seconds)
 
 
-def ask(question: str, hits: list[Hit], llm: LLM) -> Answer:
-    prompt = build_prompt(question, hits)
+def ask(question: str, hits: list[Hit], llm: LLM, memory: str = "") -> Answer:
+    prompt = build_prompt(question, hits, memory)
     reply = llm.generate(SYSTEM, prompt)
     text, usage, first = reply.text.strip(), reply.usage, None
     if is_empty_answer(text):  # una sola vez: si insiste, se avisa al usuario
@@ -82,3 +106,33 @@ def ask(question: str, hits: list[Hit], llm: LLM) -> Answer:
         reply = llm.generate(SYSTEM, prompt + RETRY)
         text, usage = reply.text.strip(), add_usage(usage, reply.usage)
     return Answer(text, hits, *check_citations(text, len(hits)), usage, first)
+
+
+def ask_stream(question: str, hits: list[Hit], llm: LLM, memory: str = "",
+               cancel: Cancel | None = None) -> Iterator[str | None | Answer]:
+    """Como ask(), pero entrega el texto según se escribe.
+
+    Da trozos de texto, None si hay que borrar lo escrito (estaba vacío y se repite) y, al final, el Answer.
+    """
+    prompt, cancel = build_prompt(question, hits, memory), cancel or Cancel()
+
+    def run(prompt: str) -> Iterator[str | Reply]:
+        return llm.stream(SYSTEM, prompt, cancel)
+
+    # `yield from` entregaría también el Reply: hay que separarlo.
+    for item in run(prompt):
+        if isinstance(item, Reply):
+            reply = item
+        else:
+            yield item
+    text, usage, first = reply.text.strip(), reply.usage, None
+    if is_empty_answer(text):
+        first = text
+        yield None
+        for item in run(prompt + RETRY):
+            if isinstance(item, Reply):
+                reply = item
+            else:
+                yield item
+        text, usage = reply.text.strip(), add_usage(usage, reply.usage)
+    yield Answer(text, hits, *check_citations(text, len(hits)), usage, first)

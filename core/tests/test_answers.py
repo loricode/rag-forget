@@ -1,5 +1,6 @@
 """Evaluación de respuestas, sin LLM real."""
 import json
+from pathlib import Path
 
 import httpx
 import pytest
@@ -7,11 +8,13 @@ from test_ragforge import CHUNKS, FakeEmbedder
 
 import ragforge.__main__ as cli
 from ragforge import answers
-from ragforge.answers import (AnswerCase, abstains, contradicts, grade, is_correct,
-                              load_answer_cases, summary)
+from ragforge.answers import (AnswerCase, FollowUp, abstains, compare_memory, contradicts, grade, is_correct,
+                              load_answer_cases, prompt_id, summary)
+from ragforge.chunker import Chunk
 from ragforge.index import Hit, VectorIndex
 from ragforge.llm import LLMError, OllamaLLM, Reply, Usage
-from ragforge.rag import ask, is_empty_answer
+from ragforge.rag import Turn, ask, build_prompt, is_empty_answer, remember
+from ragforge.search import retrieve_follow_up
 
 LIVES = AnswerCase("¿vidas?", "answerable", [["5", "cinco"]], [], ["LIVES = 5"])
 PRICE = AnswerCase("¿precio?", "absent")
@@ -236,3 +239,73 @@ def test_ollama_unload_keeps_the_model_out_of_memory():
         lambda r: seen.append((r.url.path, json.loads(r.content))) or httpx.Response(200, json={"done": True})))
     OllamaLLM("m", client).unload()
     assert seen == [("/api/generate", {"model": "m", "keep_alive": 0})]
+
+
+# --- memoria ---
+
+def test_memory_is_the_last_complete_turn_without_citations():
+    turns = [Turn("¿erizo?", "Gira [1][2, 3]."), Turn("¿medusa?", "Salta", complete=False)]
+    assert remember(turns) == "Usuario: ¿erizo?\nAsistente: Gira."
+    assert remember([]) == "" and remember(turns[1:]) == ""
+    assert remember([Turn("a", "1"), Turn("b", "2")]) == "Usuario: b\nAsistente: 2"
+
+
+def test_long_memory_is_cut_to_the_limit():
+    text = remember([Turn("¿q?", "palabra " * 200)], limit=100)
+    assert len(text) <= 100 and text.startswith("Usuario: ¿q?") and text.endswith("…")
+
+
+def test_without_memory_the_prompt_does_not_change():
+    hits = [Hit(Chunk("a.md", 1, 2, "", "uno"), 1.0)]
+    assert build_prompt("¿q?", hits) == "<fragmentos>\n[1] a.md:1-2\nuno\n</fragmentos>\n\nPregunta: ¿q?"
+    assert prompt_id() == "65a19e9177d1"  # si cambia, las evaluaciones guardadas dejan de valer
+    with_memory = build_prompt("¿q?", hits, "Usuario: {x}")
+    assert with_memory.startswith("<fragmentos>\n[1] a.md:1-2\nuno\n</fragmentos>")  # no quita fragmentos
+    assert "Usuario: {x}" in with_memory and with_memory.endswith("Pregunta: ¿q?")
+
+
+def test_follow_ups_need_a_previous_turn(tmp_path):
+    file = tmp_path / "c.json"
+    case = {"split": "dev", "kind": "absent", "question": "¿y?", "group": "absent", "before": "a", "reply": "b"}
+    file.write_text(json.dumps([case]), encoding="utf-8")
+    assert load_answer_cases(file, kind=FollowUp)[0].before == "a"
+    for broken in ({"reply": ""}, {"group": "otro"}):
+        file.write_text(json.dumps([case | broken]), encoding="utf-8")
+        with pytest.raises(ValueError, match="turno anterior"):
+            load_answer_cases(file, kind=FollowUp)
+
+
+def test_memory_comparison_by_group():
+    cases = [FollowUp("¿y al tiburón?", "answerable", [["no se vence"]], evidence=["x"], before="a", reply="b", group="follow"),
+             FollowUp("¿precio?", "absent", before="a", reply="b", group="absent")]
+    row = {"texts": ["x"], "cited": [1], "usage": None}
+    no = {c.question: row | {"answer": "No lo encuentro."} for c in cases}
+    yes = {"¿y al tiburón?": row | {"answer": "No se vence [1]"}, "¿precio?": row | {"answer": "5 euros [1]"}}
+    table = compare_memory(cases, no, yes).splitlines()
+    assert [line.split()[-6:] for line in table if line.startswith("siguen")] == [["0", "de", "1", "1", "de", "1"]]
+    assert [line.split() for line in table if line.startswith("Invenciones")] == [["Invenciones", "0", "1"]]
+
+
+def test_conversation_file_is_well_formed():
+    file = Path(__file__).parents[2] / "evals" / "conversaciones.json"
+    dev, test = (load_answer_cases(file, s, FollowUp) for s in ("dev", "test"))
+    assert (len(dev), len(test)) == (12, 8)
+    assert len({c.question for c in dev + test}) == 20
+
+
+def test_bold_does_not_hide_a_forbidden_phrase():
+    assert not is_correct("Corre a menos de **8 m/s**", [["8"]], ["menos de 8"])
+    assert is_correct("Corre a **8 m/s**", [["8"]], ["menos de 8"])
+
+
+def test_follow_up_alternates_both_searches_without_repeating():
+    a, b, c, d = (Hit(Chunk(f"{n}.md", 1, 2, "", n), 1.0) for n in "abcd")
+    asked = []
+
+    def find(text):
+        asked.append(text)
+        return [a, b] if text == "¿y eso?" else [b, c, d]
+    assert retrieve_follow_up(find, "¿y eso?", "¿arco?") == [a, b, c, d]
+    assert asked == ["¿y eso?", "¿arco? ¿y eso?"]
+    asked.clear()
+    assert retrieve_follow_up(find, "¿y eso?") == [a, b] and asked == ["¿y eso?"]

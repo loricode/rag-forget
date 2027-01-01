@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="RagForge.Api/RagForge.Api.csproj" />
+  <Project Path="RagForge.Api.Tests/RagForge.Api.Tests.csproj" />
+</Solution>

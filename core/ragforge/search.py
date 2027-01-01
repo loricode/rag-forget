@@ -1,5 +1,7 @@
 """Buscar: elegir el almacenamiento, combinar listas y, si se pide, reordenar."""
 import os
+from collections.abc import Callable
+from itertools import zip_longest
 from pathlib import Path
 from typing import Protocol
 
@@ -62,6 +64,22 @@ def retrieve(store: Store, question: str, embedder: Embedder, k: int = 6, mode: 
         rescored = [Hit(h.chunk, s) for h, s in zip(hits, reranker.scores(question, texts))]
         hits = sorted(rescored, key=lambda h: -h.score)
     return hits[:k]
+
+
+def retrieve_follow_up(find: Callable[[str], list[Hit]], question: str, before: str = "") -> list[Hit]:
+    """Con un turno anterior, busca dos veces y alterna los resultados, empezando por la pregunta nueva.
+
+    «¿Y eso cómo se hace?» no tiene nada que buscar sin la anterior; y si se cambia de tema, la anterior estorba.
+    Repartir los huecos cubre los dos casos.
+    """
+    if not before:
+        return find(question)
+    mixed: dict = {}  # un dict recuerda el orden y no admite repetidos
+    for pair in zip_longest(find(question), find(f"{before} {question}")):
+        for hit in pair:
+            if hit:
+                mixed.setdefault(hit.chunk, hit)
+    return list(mixed.values())
 
 
 def store_name() -> str:

@@ -1,5 +1,5 @@
 import pytest
-from ejercicios import Step, cosine, is_correct, is_empty_answer, next_step, recall_at_k, rrf, split_lines, top_k
+from ejercicios import Step, cosine, is_correct, is_empty_answer, next_step, recall_at_k, remember, rrf, split_lines, top_k
 
 
 def test_1_cosine():
@@ -74,3 +74,12 @@ def test_9_next_step():
     assert next_step(1, True, 61) == "terminar"  # sin tiempo
     assert next_step(1, True, 60) == "segundo intento"
     assert next_step(1, True, 10, limit=5) == "terminar"
+
+
+def test_10_remember():
+    turns = [("¿erizo?", "Gira [1][2, 3].", True), ("¿medusa?", "Sal", False)]
+    assert remember(turns) == "Usuario: ¿erizo?\nAsistente: Gira."
+    assert remember([]) == "" and remember([("a", "b", False)]) == ""
+    assert remember([("a", "1", True), ("b", "2", True)]) == "Usuario: b\nAsistente: 2"
+    long = remember([("¿q?", "palabra " * 200, True)], limit=100)
+    assert len(long) <= 100 and long.startswith("Usuario: ¿q?") and long.endswith("…")

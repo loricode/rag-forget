@@ -7,7 +7,7 @@ rag-forge solo se usa desde la terminal: cada pregunta carga los modelos otra ve
 - Un servicio en Python que mantiene los modelos cargados y responde por HTTP, solo para uso interno.
 - Una API en ASP.NET Core: crea y guarda conversaciones, valida las peticiones y reenvía la respuesta según se escribe.
 - Un chat en React: lista de conversaciones, respuesta progresiva, botón para detenerla y fuentes desplegables con archivo, líneas y texto.
-- Memoria: el modelo recibe el último turno de la conversación para entender preguntas de seguimiento. La búsqueda usa solo la pregunta nueva.
+- Memoria a petición: al marcar «Sigue el tema anterior», se busca también con la pregunta anterior y el modelo recibe el último turno. Desmarcada por defecto, porque al medirla empeoraba los cambios de tema.
 - Un conjunto de conversaciones cortas para medir la memoria antes de activarla.
 - Una orden que arranca todo y comprueba que Ollama y la base de datos responden.
 
@@ -31,5 +31,5 @@ Fuera de alcance: usuarios y contraseñas, acceso desde otros equipos, publicaci
 
 - Código nuevo: `core/ragforge/server.py`, `api/` (C#) y `web/` (React y TypeScript). Cambian `llm.py` y `rag.py` para admitir historial y respuesta progresiva.
 - Base de datos: dos tablas nuevas en un esquema propio, `chat`, dentro del PostgreSQL actual. El índice no se toca. El chat necesita PostgreSQL; la línea de comandos sigue funcionando también con archivos.
-- Dependencias: FastAPI y Uvicorn, como extra opcional de Python; Entity Framework Core con Npgsql; React, Vite y Vitest. El SDK de .NET 10 y Node 24 ya están instalados.
+- Dependencias: ninguna nueva en Python; Entity Framework Core con Npgsql; React, Vite y Vitest. El SDK de .NET 10 y Node 24 ya están instalados.
 - Privacidad: preguntas, respuestas y fragmentos citados se guardan en la base de datos local. Se pueden borrar desde el chat.
