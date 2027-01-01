@@ -8,7 +8,6 @@ import numpy as np
 import psycopg
 import pytest
 
-from ragforge import postgres
 from ragforge.chunker import chunk_documents
 from ragforge.embedder import normalize
 from ragforge.index import VectorIndex
@@ -108,8 +107,15 @@ def test_new_model_or_chunking_recomputes_everything(store, monkeypatch):
     with pytest.raises(ValueError, match="vuelve a indexar"):
         store.search("agua", HashEmbedder("otro"), 5)
     assert store.sync(DOCS, HashEmbedder("otro")).updated == 4
-    monkeypatch.setattr(postgres, "MAX_CHARS", 500)
+    before = store.fingerprint()
+    monkeypatch.setenv("RAG_CHUNK_CHARS", "500")
     assert store.sync(DOCS, HashEmbedder("otro")).updated == 4
+    assert store.fingerprint() != before
+    before = store.fingerprint()
+    monkeypatch.setenv("RAG_CHUNK_CHARS", "0")
+    with pytest.raises(ValueError):
+        store.sync(DOCS, HashEmbedder("otro"))
+    assert store.fingerprint() == before
 
 
 def test_interrupted_update_keeps_the_old_version(store, monkeypatch):

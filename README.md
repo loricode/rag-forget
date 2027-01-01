@@ -100,14 +100,15 @@ de `embedder.py`, vuelve a indexar y mira qué pasa con `eval`.
 
 ## Evaluar
 
-`evals/fase2.json` tiene 30 preguntas sobre el juego Islas Borojó, el primer corpus. Cada una indica en
+`evals/busqueda.json` tiene 40 preguntas sobre el juego Islas Borojó, el primer corpus. Cada una indica en
 qué archivo está la respuesta y qué texto debe contener el fragmento. Si indexas otro proyecto,
 escribe las tuyas y pásalas con `python -m ragforge eval mis_preguntas.json`.
 
-- **`dev`** (20): para ajustar y comparar. Es lo que usa `eval` por defecto.
+- **`dev`** (30): para ajustar y comparar. Es lo que usa `eval` por defecto.
 - **`test`** (10): solo al cerrar una fase, con `--split test`. Si se miran antes, dejan de servir.
 
-Resultados con 46 archivos y 415 fragmentos (k = 6):
+Resultados de la fase 2, con 46 archivos y 415 fragmentos (k = 6). Entonces `dev` tenía 20 preguntas y
+`test`, otras 10 que después pasaron a `dev`:
 
 | Modo | recall `dev` | MRR `dev` | recall `test` | MRR `test` |
 |---|---|---|---|---|
@@ -116,7 +117,7 @@ Resultados con 46 archivos y 415 fragmentos (k = 6):
 | `hybrid` (predeterminado con PostgreSQL) | 0,65 | 0,46 | **0,80** | **0,50** |
 
 Todos los modos tardan unas centésimas de segundo por pregunta. `test` se midió una sola vez, al cerrar
-la fase 2, y ya se ha visto: para la fase siguiente hacen falta preguntas nuevas.
+la fase 2; las 10 preguntas `test` actuales son nuevas y todavía no se han medido.
 
 El reranker (`--rerank`) es lo que más mejora. En `dev`, según cuántos resultados relee:
 
@@ -132,6 +133,25 @@ Con otros programas usando la CPU puede tardar varias veces más. No se midió e
 
 En `dev`, 0,05 es una sola pregunta; en `test`, 0,1. La búsqueda híbrida supera a la fase 1 en los dos
 conjuntos, pero su ventaja sobre `text` es de una pregunta en `test` y ninguna en `dev`: no es concluyente.
+
+### Evaluar las respuestas
+
+Encontrar el fragmento no garantiza una buena respuesta. `evals/respuestas.json` tiene 16 preguntas: 10 con
+respuesta, 4 cuya respuesta no está en los documentos y 2 con una premisa falsa.
+
+```powershell
+python -m ragforge answers --rerank --pool 20
+```
+
+Corrige con reglas, sin otro LLM, y separa los fallos de búsqueda, de lectura y las invenciones. Guarda cada
+respuesta en `data/respuestas/`; si se interrumpe, al repetir la orden continúa donde se quedó.
+
+Línea base con `gemma3:4b` en un i5-13420H sin GPU (fragmentos de 1200 caracteres, 6 por pregunta):
+**11 correctas de 16**, 7 de 9 citas correctas y 33 s por respuesta, casi todos leyendo. Fallos: 1 de búsqueda,
+2 de lectura y 2 invenciones. La comparación con fragmentos más pequeños está en curso.
+
+`RAG_CHUNK_CHARS` cambia el tamaño de los fragmentos (obliga a volver a indexar) y `--budget`, los caracteres
+que recibe el LLM como mucho.
 
 ## Límites
 

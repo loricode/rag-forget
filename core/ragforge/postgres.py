@@ -9,7 +9,7 @@ from dataclasses import dataclass
 import numpy as np
 import psycopg
 
-from .chunker import MAX_CHARS, OVERLAP_LINES, Chunk, chunk_document
+from .chunker import OVERLAP_LINES, Chunk, chunk_chars, chunk_document
 from .embedder import Embedder
 from .index import Hit
 from .lexical import identifiers, words
@@ -107,10 +107,10 @@ class PostgresStore:
         """Deja la base igual que `docs`, recalculando solo lo que ha cambiado."""
         if not docs:
             raise ValueError("No hay nada que indexar: revisa la carpeta y las extensiones admitidas")
+        settings = f"{embedder.name}|{chunk_chars()}|{OVERLAP_LINES}|v1|"
         stats = SyncStats()
         known = dict(self.db.execute("SELECT path, digest FROM files").fetchall())
         for doc in docs:
-            settings = f"{embedder.name}|{MAX_CHARS}|{OVERLAP_LINES}|v1|"
             digest = hashlib.sha256((settings + doc.text).encode()).hexdigest()
             if known.pop(doc.path, None) == digest:
                 stats.unchanged += 1
@@ -157,6 +157,11 @@ class PostgresStore:
         row = self.db.execute("SELECT EXISTS (SELECT FROM chunks WHERE path = %s AND strpos(body, %s) > 0)",
                               [path, contains]).fetchone()
         return row[0]
+
+    def fingerprint(self) -> str:
+        """Cambia si cambian los archivos, el modelo o el troceado."""
+        return self.db.execute("SELECT md5(coalesce(string_agg(path || digest, '|' ORDER BY path), '')) "
+                               "FROM files").fetchone()[0]
 
     def _check(self, embedder: Embedder) -> None:
         models = [m for m, in self.db.execute("SELECT DISTINCT model FROM files")]

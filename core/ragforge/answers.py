@@ -1,0 +1,153 @@
+"""Evaluar las respuestas del LLM con reglas, sin otro LLM como juez.
+
+Las reglas son gratis y repetibles, pero pueden suspender una respuesta correcta escrita de otra
+forma: revisa siempre los fallos a mano.
+"""
+import hashlib
+import json
+import re
+import unicodedata
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from .index import Hit
+from .llm import LLM
+from .rag import SYSTEM, ask
+
+KINDS = ("answerable", "absent", "false_premise")
+# Formas de reconocer que la información no está.
+ABSTAIN = re.compile(r"no (lo |la |se |los |las )?(encuentr|mencion|especific|indic|aparec|proporcion|contien|inclu)"
+                     r"|no (hay|existe) (ninguna )?(informacion|mencion|referencia)")
+
+
+@dataclass(frozen=True)
+class AnswerCase:
+    question: str
+    kind: str
+    # Grupos: tiene que aparecer al menos una alternativa de CADA grupo.
+    expect: list[list[str]] = field(default_factory=list)
+    forbid: list[str] = field(default_factory=list)
+    evidence: list[str] = field(default_factory=list)  # textos que respaldan la respuesta; basta uno
+
+
+def load_answer_cases(file: Path) -> list[AnswerCase]:
+    cases = [AnswerCase(**c) for c in json.loads(file.read_text(encoding="utf-8"))]
+    for c in cases:
+        if c.kind not in KINDS or (c.kind != "absent" and not (c.expect and c.evidence)):
+            raise ValueError(f"Pregunta mal definida: «{c.question}»")
+    if not cases:
+        raise ValueError(f"No hay preguntas en {file}")
+    return cases
+
+
+# --- corregir ---
+
+def _plain(text: str) -> str:
+    text = unicodedata.normalize("NFD", text.lower())
+    return "".join(c for c in text if not unicodedata.combining(c))
+
+
+def _mentions(text: str, phrase: str) -> bool:
+    """Palabra o número completos: `5` no está en `15`, `5.5` ni `START_5`."""
+    return re.search(rf"(?<!\w)(?<!\d[.,]){re.escape(_plain(phrase))}(?!\w)(?![.,]\d)", text) is not None
+
+
+def is_correct(answer: str, expect: list[list[str]], forbid: list[str] = ()) -> bool:
+    # Fuera las citas: si no, `[5]` contaría como la respuesta «5».
+    text = _plain(re.sub(r"\[\d+(?:\s*,\s*\d+)*\]", " ", answer))
+    return (all(any(_mentions(text, option) for option in group) for group in expect)
+            and not any(_mentions(text, word) for word in forbid))
+
+
+def abstains(answer: str) -> bool:
+    return ABSTAIN.search(_plain(answer)) is not None
+
+
+@dataclass(frozen=True)
+class Grade:
+    outcome: str            # ok | search | reading | invention
+    citation: bool | None   # None: no procede
+
+
+def grade(case: AnswerCase, answer: str, texts: list[str], cited: list[int]) -> Grade:
+    """`texts` son los fragmentos entregados, en orden; `cited`, los números citados (desde 1)."""
+    if case.kind == "absent":
+        ok = abstains(answer) and is_correct(answer, [], case.forbid)
+        return Grade("ok" if ok else "invention", None)
+
+    def supports(text: str) -> bool:
+        return any(e in text for e in case.evidence)
+
+    ok = is_correct(answer, case.expect, case.forbid)
+    if case.kind == "answerable" and abstains(answer):
+        ok = False  # «no lo encuentro, pero hay 5 niveles» no responde a la pregunta
+    if not ok:
+        return Grade("reading" if any(map(supports, texts)) else "search", None)
+    return Grade("ok", any(supports(texts[n - 1]) for n in cited))
+
+
+# --- ejecutar y guardar ---
+
+def results_file(folder: Path, settings: dict) -> Path:
+    """Un archivo por configuración: si cambia algo, no se mezclan respuestas."""
+    settings = {**settings, "prompt": hashlib.sha256(SYSTEM.encode()).hexdigest()[:12]}
+    key = hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()[:12]
+    file = folder / f"{key}.jsonl"
+    if not file.exists():
+        folder.mkdir(parents=True, exist_ok=True)
+        file.write_text(json.dumps({"settings": settings}, ensure_ascii=False) + "\n", encoding="utf-8")
+    return file
+
+
+def read_results(file: Path) -> dict[str, dict]:
+    results = {}
+    for line in file.read_text(encoding="utf-8").splitlines()[1:]:
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue  # línea a medias de una ejecución interrumpida: esa pregunta se repite
+        results[row["question"]] = row
+    return results
+
+
+def answer_one(question: str, hits: list[Hit], llm: LLM) -> dict:
+    answer = ask(question, hits, llm)
+    return {"question": question, "answer": answer.text, "cited": answer.cited, "invalid": answer.invalid,
+            "sources": [h.chunk.source for h in hits], "texts": [h.chunk.text for h in hits],
+            "usage": asdict(answer.usage) if answer.usage else None}
+
+
+def save_result(file: Path, row: dict) -> None:
+    # Se empieza en línea nueva por si la ejecución anterior se cortó a mitad de una.
+    with file.open("a+", encoding="utf-8", newline="\n") as f:
+        f.seek(0)
+        content = f.read()
+        f.write(("" if content.endswith("\n") else "\n") + json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def summary(cases: list[AnswerCase], results: dict[str, dict]) -> str:
+    grades = [grade(c, r["answer"], r["texts"], r["cited"]) for c in cases if (r := results.get(c.question))]
+    if not grades:
+        return "Todavía no hay respuestas"
+    names = {"ok": "bien", "search": "BÚSQUEDA", "reading": "LECTURA", "invention": "INVENCIÓN"}
+    lines = []
+    done = [c for c in cases if c.question in results]
+    for c, g in zip(done, grades):
+        row = results[c.question]
+        note = "" if g.citation is not False else "  (cita incorrecta)"
+        lines.append(f"{names[g.outcome]:10} {c.question}{note}")
+        if g.outcome != "ok" or g.citation is False:
+            lines.append(f"{'':10}   -> {' '.join(row['answer'].split())[:300]}")
+    count = {o: sum(g.outcome == o for g in grades) for o in names}
+    cites = [g.citation for g in grades if g.citation is not None]
+    lines += ["", f"Correctas: {count['ok']} de {len(grades)}   Citas correctas: {sum(cites)} de {len(cites)}",
+              f"Fallos: {count['search']} de búsqueda, {count['reading']} de lectura, {count['invention']} invenciones"]
+    usages = [u for c in done if (u := results[c.question]["usage"])]
+    if usages:
+        mean = {k: sum(u[k] for u in usages) / len(usages) for k in usages[0]}
+        lines.append(f"Media por respuesta: {mean['read_seconds'] + mean['write_seconds']:.0f} s "
+                     f"(leer {mean['read_tokens']:.0f} tokens: {mean['read_seconds']:.0f} s; "
+                     f"escribir {mean['write_tokens']:.0f}: {mean['write_seconds']:.0f} s)")
+    if len(grades) < len(cases):
+        lines.append(f"Incompleta: faltan {len(cases) - len(grades)} preguntas")
+    return "\n".join(lines)

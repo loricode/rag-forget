@@ -3,6 +3,7 @@
 Búsqueda exacta: compara con TODOS los fragmentos. Con miles basta y sobra.
 `postgres.py` hace lo mismo con pgvector y añade la búsqueda por palabras.
 """
+import hashlib
 import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -43,6 +44,10 @@ class VectorIndex:
 
     def has(self, path: str, contains: str) -> bool:
         return any(c.path == path and contains in c.text for c in self.chunks)
+
+    def fingerprint(self) -> str:
+        """Cambia si cambian los fragmentos o el modelo."""
+        return hashlib.md5(repr((self.model, self.chunks)).encode()).hexdigest()
 
     def save(self, folder: Path) -> None:
         folder.mkdir(parents=True, exist_ok=True)

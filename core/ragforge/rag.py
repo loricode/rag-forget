@@ -3,7 +3,9 @@ import re
 from dataclasses import dataclass
 
 from .index import Hit
-from .llm import LLM
+from .llm import LLM, Usage
+
+BUDGET = 7200  # caracteres de fragmentos que recibe el LLM como mucho
 
 SYSTEM = """Respondes preguntas sobre el código y los documentos del usuario, en español.
 
@@ -20,6 +22,19 @@ class Answer:
     hits: list[Hit]
     cited: list[int]    # citas que existen
     invalid: list[int]  # citas inventadas por el modelo
+    usage: Usage | None = None
+
+
+def fit_budget(hits: list[Hit], budget: int) -> list[Hit]:
+    """Los primeros fragmentos que caben enteros. El primero va siempre, aunque se pase."""
+    if budget < 1:
+        raise ValueError("El presupuesto debe ser 1 o más")
+    used = 0
+    for n, hit in enumerate(hits):
+        used += len(hit.chunk.text)
+        if used > budget and n > 0:
+            return hits[:n]
+    return hits
 
 
 def build_prompt(question: str, hits: list[Hit]) -> str:
@@ -41,5 +56,6 @@ def check_citations(text: str, total: int) -> tuple[list[int], list[int]]:
 
 
 def ask(question: str, hits: list[Hit], llm: LLM) -> Answer:
-    text = llm.generate(SYSTEM, build_prompt(question, hits)).strip()
-    return Answer(text, hits, *check_citations(text, len(hits)))
+    reply = llm.generate(SYSTEM, build_prompt(question, hits))
+    text = reply.text.strip()
+    return Answer(text, hits, *check_citations(text, len(hits)), reply.usage)

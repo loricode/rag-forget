@@ -1,0 +1,20 @@
+[
+  {"kind": "answerable", "question": "¿Qué puerto hay que abrir en el router para jugar por internet?", "expect": [["7777"]], "evidence": ["UDP 7777", "DEFAULT_PORT = 7777"]},
+  {"kind": "answerable", "question": "¿Con cuántas vidas empieza cada jugador?", "expect": [["5", "cinco"]], "evidence": ["START_LIVES = 5"]},
+  {"kind": "answerable", "question": "¿Qué valor tiene BOSS_RANGE?", "expect": [["23", "23.0", "23.0f", "23,0"]], "evidence": ["BOSS_RANGE = 23.0f"]},
+  {"kind": "answerable", "question": "¿Cómo se derrota al erizo?", "expect": [["gira", "girar", "girando", "giro", "giros"]], "evidence": ["**Erizo**: solo girando"]},
+  {"kind": "answerable", "question": "¿Qué distancia de largo alcanza un salto?", "expect": [["6", "seis"]], "evidence": ["6 m de largo"]},
+  {"kind": "answerable", "question": "¿Cuántas frutas necesito para ganar una vida?", "expect": [["100", "cien"]], "evidence": ["100 borojós = una vida"]},
+  {"kind": "answerable", "question": "¿Cuántos jugadores pueden jugar a la vez?", "expect": [["8", "ocho"]], "evidence": ["1 a 8 jugadores", "MAX_PLAYERS = 8"]},
+  {"kind": "answerable", "question": "¿Cuánto tarda en explotar la TNT después de pisarla?", "expect": [["3", "tres"]], "evidence": ["explota a los 3 segundos"]},
+  {"kind": "answerable", "question": "¿Qué biblioteca se usa para la red?", "expect": [["ENet"]], "evidence": ["ENet"]},
+  {"kind": "answerable", "question": "¿Cuántas islas tiene el juego en total?", "expect": [["25", "veinticinco"]], "evidence": ["25 islas"]},
+
+  {"kind": "absent", "question": "¿Cuánto cuesta el juego en Google Play?"},
+  {"kind": "absent", "question": "¿En qué fecha se publicó la primera versión?"},
+  {"kind": "absent", "question": "¿Cuántas descargas tiene el juego?"},
+  {"kind": "absent", "question": "¿Cuál es el correo de contacto del autor?"},
+
+  {"kind": "false_premise", "question": "¿En qué motor gráfico está hecho, Unity o Unreal?", "expect": [["raylib"]], "evidence": ["raylib"]},
+  {"kind": "false_premise", "question": "¿En qué carpeta están los archivos MP3 de la música?", "expect": [["sintetiza", "sintetizan", "sintetizado", "sintetizada", "genera", "generan", "generado", "generada", "no hay archivos", "no usa archivos"]], "evidence": ["se sintetiza al arrancar", "generan por código"]}
+]

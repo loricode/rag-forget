@@ -1,5 +1,5 @@
 import pytest
-from ejercicios import cosine, recall_at_k, rrf, split_lines, top_k
+from ejercicios import cosine, is_correct, recall_at_k, rrf, split_lines, top_k
 
 
 def test_1_cosine():
@@ -38,3 +38,11 @@ def test_5_rrf():
     assert rrf([]) == []
     assert rrf([[1, 2, 3], [4, 3]], k=60)[0] == 3
     assert rrf([[1, 2, 3], [4, 3]], k=0)[0] == 1  # con k=0, ser primero pesa muchísimo
+
+
+def test_6_is_correct():
+    assert is_correct("Empieza con Cinco vidas [3]", ["5", "cinco"])
+    assert is_correct("Son 5.", ["5"])
+    assert is_correct("5", ["5"])
+    for wrong in ("Son 15", "Son 50", "Mide 5.5 m", "Mide 1.5 m", "Hay ocho [5]", "Hay ocho [2, 5]", "encinco"):
+        assert not is_correct(wrong, ["5", "cinco"]), wrong

@@ -6,14 +6,14 @@ import numpy as np
 import pytest
 
 import ragforge.__main__ as cli
-from ragforge.chunker import Chunk, chunk_document
+from ragforge.chunker import Chunk, chunk_chars, chunk_document
 from ragforge.embedder import normalize
 from ragforge.evaluate import Case, evaluate, load_cases, mrr, rank_of, recall, report, split_valid
 from ragforge.index import Hit, VectorIndex
 from ragforge.lexical import identifiers, words
-from ragforge.llm import LLMError, OllamaLLM, make_llm
+from ragforge.llm import LLMError, OllamaLLM, Reply, make_llm
 from ragforge.loader import Document, load_documents, mask_secrets
-from ragforge.rag import ask, check_citations
+from ragforge.rag import ask, check_citations, fit_budget
 from ragforge.search import open_store, retrieve, rrf
 
 
@@ -38,7 +38,7 @@ class FakeLLM:
 
     def generate(self, system, prompt):
         self.prompt = prompt
-        return self.reply
+        return Reply(self.reply)
 
 
 CHUNKS = [Chunk("a.md", 1, 2, "", "el salto mide 6 m"), Chunk("b.md", 5, 9, "", "la red usa UDP"),
@@ -105,6 +105,16 @@ def test_markdown_prefers_headings_and_ignores_comments_in_code():
     assert {c.heading for c in chunks} == {"Uno", "Dos"}
 
 
+def test_chunk_size_is_configurable(monkeypatch):
+    doc = Document("a.txt", "\n".join(["línea de prueba"] * 200))
+    monkeypatch.setenv("RAG_CHUNK_CHARS", "600")
+    assert 300 < max(len(c.text) for c in chunk_document(doc)) <= 600
+    for bad in ("0", "-5", "mil", ""):
+        monkeypatch.setenv("RAG_CHUNK_CHARS", bad)
+        with pytest.raises(ValueError, match="entero positivo"):
+            chunk_chars()
+
+
 # --- index ---
 
 def test_search_orders_by_similarity(index):
@@ -150,6 +160,17 @@ def test_ask_sends_fragments_and_returns_sources(index):
     assert "[1] b.md:5-9\nla red usa UDP" in llm.prompt
     assert llm.prompt.endswith("Pregunta: ¿qué usa la red?")
     assert (answer.cited, answer.invalid) == ([1], [7])
+
+
+def test_budget_keeps_whole_fragments_in_order():
+    hits = [Hit(Chunk("a", i, i, "", "x" * 1000), 1.0) for i in range(1, 5)]
+    assert fit_budget(hits, 2400) == hits[:2]
+    assert fit_budget(hits, 2000) == hits[:2]
+    assert fit_budget(hits, 10) == hits[:1]
+    assert fit_budget(hits, 99999) == hits
+    assert ask("?", fit_budget(hits, 2400), FakeLLM("Sí [3].")).invalid == [3]  # excluido = inventado
+    with pytest.raises(ValueError):
+        fit_budget(hits, 0)
 
 
 # --- evaluate ---
@@ -262,8 +283,10 @@ def test_ollama_request_and_reply():
         body = json.loads(request.content)
         assert request.url.path == "/api/chat"
         assert [m["role"] for m in body["messages"]] == ["system", "user"]
-        return httpx.Response(200, json={"message": {"content": "hola"}})
-    assert ollama(handler).generate("s", "p") == "hola"
+        return httpx.Response(200, json={"message": {"content": "hola"}, "prompt_eval_count": 30,
+                                         "prompt_eval_duration": 2_000_000_000, "eval_count": 5, "eval_duration": 1})
+    reply = ollama(handler).generate("s", "p")
+    assert (reply.text, reply.usage.read_tokens, reply.usage.read_seconds) == ("hola", 30, 2.0)
 
 
 def test_ollama_errors_are_readable():

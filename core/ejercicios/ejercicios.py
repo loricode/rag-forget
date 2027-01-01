@@ -47,3 +47,14 @@ def rrf(rankings: list[list[int]], k: int = 60) -> list[int]:
     [[1, 2], [2, 3]] -> [2, 1, 3], porque el 2 está en las dos listas.
     """
     raise NotImplementedError
+
+
+def is_correct(answer: str, options: list[str]) -> bool:
+    """6. (Evaluar respuestas) ¿Contiene la respuesta alguna de las opciones, como palabra completa?
+
+    - Sin distinguir mayúsculas: «Cinco» vale por «cinco».
+    - `5` no está en `15`, en `50` ni en `5.5`, pero sí en «Son 5.»
+    - Las citas no cuentan: en «Hay ocho [5]» no aparece el 5.
+    Pista: el módulo `re`, con (?<!...) y (?!...) para mirar qué hay antes y después.
+    """
+    raise NotImplementedError

@@ -5,6 +5,7 @@ RAG_LLM=anthropic  API de pago; los fragmentos encontrados salen de tu PC hacia 
 RAG_MODEL=...      para usar otro modelo del mismo proveedor
 """
 import os
+from dataclasses import dataclass
 from typing import Protocol
 
 import httpx
@@ -14,21 +15,39 @@ class LLMError(RuntimeError):
     """Fallo del modelo con un mensaje que el usuario puede entender."""
 
 
+@dataclass(frozen=True)
+class Usage:
+    read_tokens: int
+    read_seconds: float
+    write_tokens: int
+    write_seconds: float
+
+
+@dataclass(frozen=True)
+class Reply:
+    text: str
+    usage: Usage | None = None  # None: el proveedor no separa los tiempos
+
+
 class LLM(Protocol):
-    def generate(self, system: str, prompt: str) -> str: ...
+    def generate(self, system: str, prompt: str) -> Reply: ...
 
 
 class OllamaLLM:
-    def __init__(self, model: str = "gemma3:4b", client: httpx.Client | None = None) -> None:
+    def __init__(self, model: str = "gemma3:4b", client: httpx.Client | None = None,
+                 fresh: bool = False) -> None:
         self.model = model
+        self.fresh = fresh  # descargar el modelo tras responder, para medir tiempos sin lecturas en caché
         # En CPU, leer los fragmentos y responder puede tardar minutos.
         self.client = client or httpx.Client(base_url="http://localhost:11434", timeout=600)
 
-    def generate(self, system: str, prompt: str) -> str:
+    def generate(self, system: str, prompt: str) -> Reply:
+        extra = {"keep_alive": 0} if self.fresh else {}
         try:
             response = self.client.post("/api/chat", json={
                 "model": self.model,
                 "stream": False,
+                **extra,
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
                 # num_ctx: si el prompt no cabe, Ollama lo recorta SIN avisar y se pierden fragmentos.
                 "options": {"temperature": 0, "num_ctx": 8192},
@@ -41,7 +60,10 @@ class OllamaLLM:
             raise LLMError(f"Falta el modelo. Descárgalo con: ollama pull {self.model}")
         if response.is_error:
             raise LLMError(f"Ollama respondió {response.status_code}: {response.text[:300]}")
-        return response.json()["message"]["content"]
+        data = response.json()
+        usage = Usage(data.get("prompt_eval_count", 0), data.get("prompt_eval_duration", 0) / 1e9,
+                      data.get("eval_count", 0), data.get("eval_duration", 0) / 1e9)  # vienen en nanosegundos
+        return Reply(data["message"]["content"], usage)
 
 
 class AnthropicLLM:
@@ -53,7 +75,7 @@ class AnthropicLLM:
         self._sdk = anthropic
         self.model = model
 
-    def generate(self, system: str, prompt: str) -> str:
+    def generate(self, system: str, prompt: str) -> Reply:
         sdk = self._sdk
         try:
             # Sin argumentos: toma las credenciales del entorno. Nunca escribas la clave en el código.
@@ -79,7 +101,7 @@ class AnthropicLLM:
             raise LLMError(f"No se pudo llamar a Anthropic. ¿Falta ANTHROPIC_API_KEY? ({e})") from e
         if response.stop_reason == "refusal":
             raise LLMError("El modelo rechazó responder a esta pregunta.")
-        return "".join(block.text for block in response.content if block.type == "text")
+        return Reply("".join(block.text for block in response.content if block.type == "text"))
 
 
 def make_llm() -> LLM:

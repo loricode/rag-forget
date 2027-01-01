@@ -1,16 +1,18 @@
-"""Línea de comandos: python -m ragforge index|search|ask|eval"""
+"""Línea de comandos: python -m ragforge index|search|ask|eval|answers"""
 import argparse
 import sys
 import time
 from pathlib import Path
 
+from .answers import (answer_one, load_answer_cases, read_results, results_file, save_result,
+                      summary)
 from .chunker import chunk_documents
 from .embedder import E5Embedder
 from .evaluate import evaluate, load_cases, report, split_valid
 from .index import VectorIndex
-from .llm import LLMError, make_llm
+from .llm import LLMError, OllamaLLM, make_llm
 from .loader import load_documents
-from .rag import ask
+from .rag import BUDGET, ask, fit_budget
 from .search import (MODES, RERANK_POOL, CrossEncoderReranker, open_store, retrieve,
                      store_name)
 
@@ -33,14 +35,24 @@ def main() -> int:
         p.add_argument("--mode", choices=MODES, help="por defecto, el mejor que admita el almacenamiento")
         p.add_argument("--rerank", action="store_true", help="releer los primeros con otro modelo: más preciso y lento")
         p.add_argument("--pool", type=int, default=RERANK_POOL, help="cuántos relee --rerank")
-        p.add_argument("-k", type=int, default=6, help="cuántos fragmentos usar")
+        p.add_argument("-k", type=int, default=6, help="cuántos fragmentos usar como mucho")
+        if name == "ask":
+            p.add_argument("--budget", type=int, default=BUDGET, help="caracteres de fragmentos para el LLM")
     p = commands.add_parser("eval", help="comparar la calidad de los modos de búsqueda")
-    p.add_argument("file", type=Path, nargs="?", default=ROOT / "evals" / "fase2.json")
+    p.add_argument("file", type=Path, nargs="?", default=ROOT / "evals" / "busqueda.json")
     p.add_argument("--split", choices=("dev", "test"), default="dev", help="test: solo al cerrar una fase")
     p.add_argument("--mode", choices=MODES, help="medir un solo modo")
     p.add_argument("--rerank", action="store_true", help="medir también con el reranker")
     p.add_argument("--pool", type=int, default=RERANK_POOL, help="cuántos relee --rerank")
     p.add_argument("-k", type=int, default=6)
+    p.add_argument("--budget", type=int, help="contar solo los fragmentos que caben en estos caracteres")
+    p = commands.add_parser("answers", help="evaluar las respuestas del LLM (lento, se puede reanudar)")
+    p.add_argument("file", type=Path, nargs="?", default=ROOT / "evals" / "respuestas.json")
+    p.add_argument("--mode", choices=MODES)
+    p.add_argument("--rerank", action="store_true")
+    p.add_argument("--pool", type=int, default=RERANK_POOL)
+    p.add_argument("-k", type=int, default=6)
+    p.add_argument("--budget", type=int, default=BUDGET)
     args = parser.parse_args()
 
     try:
@@ -55,10 +67,13 @@ def run(args: argparse.Namespace) -> None:
     if args.command == "index":
         index(args)
         return
-    llm = make_llm() if args.command == "ask" else None  # lo primero: si está mal configurado, avisa ya
+    llm = make_llm() if args.command in ("ask", "answers") else None  # lo primero: si está mal configurado, avisa ya
     store = open_store(args.data)
     if args.command == "eval":
         compare(args, store)
+        return
+    if args.command == "answers":
+        evaluate_answers(args, store, llm)
         return
 
     mode = args.mode or store.modes[-1]
@@ -69,7 +84,7 @@ def run(args: argparse.Namespace) -> None:
             preview = " ".join(hit.chunk.text.split())[:160]
             print(f"[{n}] {hit.score:.3f}  {hit.chunk.source}\n      {preview}")
         return
-    answer = ask(args.question, hits, llm)
+    answer = ask(args.question, fit_budget(hits, args.budget), llm)
     print(answer.text)
     if answer.cited:
         print("\nFuentes:")
@@ -113,9 +128,45 @@ def compare(args: argparse.Namespace, store) -> None:
     if args.rerank:
         reranker = CrossEncoderReranker()
         variants.append((f"{modes[-1]}+rerank", modes[-1], reranker))
-    results = [evaluate(name, cases, lambda q: retrieve(store, q, embedder, args.k, mode, reranker, args.pool))
-               for name, mode, reranker in variants]
+
+    def search(question: str, mode: str, reranker) -> list:
+        hits = retrieve(store, question, embedder, args.k, mode, reranker, args.pool)
+        return hits if args.budget is None else fit_budget(hits, args.budget)
+
+    results = [evaluate(name, cases, lambda q: search(q, mode, reranker)) for name, mode, reranker in variants]
     print(f"Conjunto «{args.split}», {len(cases)} preguntas\n\n{report(cases, results, args.k)}")
+
+
+def evaluate_answers(args: argparse.Namespace, store, llm) -> None:
+    cases = load_answer_cases(args.file)
+    mode = args.mode or store.modes[-1]
+    if isinstance(llm, OllamaLLM):
+        llm.fresh = True
+    settings = {"llm": type(llm).__name__, "model": llm.model, "corpus": store.fingerprint(), "mode": mode,
+                "rerank": args.pool if args.rerank else 0, "k": args.k, "budget": args.budget}
+    file = results_file(args.data / "respuestas", settings)
+    done = read_results(file)
+    pending = [c for c in cases if c.question not in done]
+    print(f"{len(cases) - len(pending)} respuestas ya hechas, {len(pending)} pendientes. Se guardan en {file}")
+    if pending:
+        # Primero todas las búsquedas y luego el LLM, para no tener los tres modelos en la RAM.
+        embedder = E5Embedder()
+        reranker = CrossEncoderReranker() if args.rerank else None
+        found = [fit_budget(retrieve(store, c.question, embedder, args.k, mode, reranker, args.pool), args.budget)
+                 for c in pending]
+        del embedder, reranker
+        for n, (case, hits) in enumerate(zip(pending, found), start=1):
+            row = answer_one(case.question, hits, llm)
+            save_result(file, row)
+            seconds = f"{row['usage']['read_seconds'] + row['usage']['write_seconds']:.0f} s" if row["usage"] else ""
+            print(f"[{n}/{len(pending)}] {seconds:>6}  {case.question}", flush=True)
+            if n == 1:
+                first = row
+        if first["usage"] and len(pending) > 1:  # ¿ha cambiado la velocidad del equipo durante la prueba?
+            again = answer_one(pending[0].question, found[0], llm)["usage"]
+            print(f"Control: leer la primera pregunta tardó {first['usage']['read_seconds']:.0f} s al empezar "
+                  f"y {again['read_seconds']:.0f} s al terminar")
+    print("\n" + summary(cases, read_results(file)))
 
 
 if __name__ == "__main__":

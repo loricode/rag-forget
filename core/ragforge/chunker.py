@@ -4,12 +4,22 @@ El modelo de embeddings resume un texto entero en UN vector. Si el fragmento es 
 mezcla temas y no se parece a ninguna pregunta; si es muy corto, pierde el contexto.
 Cortamos por líneas completas para poder citar `archivo:inicio-fin`.
 """
+import os
 from dataclasses import dataclass
 
 from .loader import Document
 
 MAX_CHARS = 1200   # unos 400 tokens: cabe en los 512 que admite el modelo
 OVERLAP_LINES = 3  # líneas repetidas entre vecinos, por si la respuesta cae en el corte
+
+
+
+def chunk_chars() -> int:
+    """Tamaño máximo de un fragmento. Se cambia con RAG_CHUNK_CHARS y obliga a volver a indexar."""
+    value = os.environ.get("RAG_CHUNK_CHARS", str(MAX_CHARS))
+    if not value.isdecimal() or int(value) < 1:
+        raise ValueError(f"RAG_CHUNK_CHARS={value} no es válido: debe ser un entero positivo")
+    return int(value)
 
 
 @dataclass(frozen=True)
@@ -48,7 +58,8 @@ def _headings(lines: list[str]) -> list[str]:
     return result
 
 
-def chunk_document(doc: Document, max_chars: int = MAX_CHARS, overlap: int = OVERLAP_LINES) -> list[Chunk]:
+def chunk_document(doc: Document, max_chars: int | None = None, overlap: int = OVERLAP_LINES) -> list[Chunk]:
+    max_chars = max_chars or chunk_chars()
     lines = doc.text.splitlines()
     is_markdown = doc.path.lower().endswith(".md")
     headings = _headings(lines) if is_markdown else [""] * len(lines)
