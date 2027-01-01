@@ -2,7 +2,6 @@
 import argparse
 import sys
 import time
-from functools import partial
 from pathlib import Path
 
 from .answers import (SPLITS, answer_one, load_answer_cases, read_results, results_file, save_result,
@@ -18,7 +17,7 @@ from .search import (MODES, RERANK_POOL, CrossEncoderReranker, open_store, retri
                      store_name)
 
 ROOT = Path(__file__).resolve().parents[2]
-PIPELINES = ("native", "langchain", "langchain-basic", "agent", "agent-tools")
+PIPELINES = ("native", "langchain", "langchain-basic", "agent")
 
 
 def main() -> int:
@@ -74,19 +73,19 @@ def main() -> int:
 def add_pipeline(p: argparse.ArgumentParser) -> None:
     p.add_argument("--pipeline", choices=PIPELINES, default="native",
                    help="native: código propio; langchain: responde LangChain; langchain-basic: también busca; "
-                        "agent: lo intenta otra vez si no lo encuentra; agent-tools: además puede buscar otra cosa o leer un archivo")
+                        "agent: lo intenta otra vez si no lo encuentra")
     p.add_argument("--folder", type=Path, help="carpeta que lee langchain-basic, que no guarda índice")
 
 
 def load_pipeline(name: str):
     """Solo se importa si se pide: es opcional y tarda."""
     try:
-        if name.startswith("agent"):
+        if name == "agent":
             from . import agent as module
         else:
             from . import langchain_rag as module
     except ImportError as e:
-        extra, library = ("agent", "LangGraph") if name.startswith("agent") else ("langchain", "LangChain")
+        extra, library = ("agent", "LangGraph") if name == "agent" else ("langchain", "LangChain")
         raise ValueError(f'Falta {library}. Instálalo con: pip install -e "core[{extra}]"') from e
     return module
 
@@ -128,11 +127,7 @@ def run(args: argparse.Namespace) -> None:
             print(f"[{n}] {hit.score:.3f}  {hit.chunk.source}\n      {preview}")
         return
     if lc:
-        def fitted(question: str) -> list:
-            return fit_budget(find(question), args.budget)
-
-        extra = {"tools": lc.make_tools(fitted, store.file, args.budget)} if pipeline == "agent-tools" else {}
-        answer = lc.run_rag(args.question, fitted, llm, args.debug, **extra)
+        answer = lc.run_rag(args.question, lambda q: fit_budget(find(q), args.budget), llm, args.debug)
     else:
         answer = ask(args.question, fit_budget(find(args.question), args.budget), llm)
     if is_empty_answer(answer.text):
@@ -196,20 +191,16 @@ def compare(args: argparse.Namespace, store, lc=None) -> None:
 def evaluate_answers(args: argparse.Namespace, store, llm, lc=None) -> None:
     cases = load_answer_cases(args.file, args.split)
     mode = args.mode or store.modes[-1]
-    with_tools = args.pipeline == "agent-tools"
-    respond = lc.ask if lc else ask
 
     def measure(question: str, hits: list) -> dict:
         if isinstance(llm, OllamaLLM):
             llm.unload()  # entre preguntas, no entre una respuesta y su reintento
-        return answer_one(question, hits, llm, respond)
+        return answer_one(question, hits, llm, lc.ask if lc else ask)
 
     settings = {"llm": type(llm).__name__, "model": llm.model, "corpus": store.fingerprint(), "mode": mode,
                 "rerank": args.pool if args.rerank else 0, "k": args.k, "budget": args.budget}
     if lc:  # en native no se añade nada, para seguir usando las evaluaciones ya guardadas
         settings |= {"pipeline": args.pipeline, "langchain": lc.VERSION}
-    if with_tools:
-        settings["tools"] = lc.TOOLS_VERSION
     file = results_file(args.data / "respuestas", settings)
     done = read_results(file)
     pending = [c for c in cases if c.question not in done]
@@ -218,15 +209,9 @@ def evaluate_answers(args: argparse.Namespace, store, llm, lc=None) -> None:
         # Primero todas las búsquedas y luego el LLM, para no tener los tres modelos en la RAM.
         embedder = E5Embedder()
         reranker = CrossEncoderReranker() if args.rerank else None
-
-        def find(question: str) -> list:
-            return fit_budget(retrieve(store, question, embedder, args.k, mode, reranker, args.pool), args.budget)
-
-        found = [find(c.question) for c in pending]
-        if with_tools:  # el modelo puede pedir otra búsqueda: aquí sí hacen falta los tres a la vez
-            respond = partial(lc.ask, tools=lc.make_tools(find, store.file, args.budget))
-        else:
-            embedder = reranker = None
+        found = [fit_budget(retrieve(store, c.question, embedder, args.k, mode, reranker, args.pool), args.budget)
+                 for c in pending]
+        del embedder, reranker
         for n, (case, hits) in enumerate(zip(pending, found), start=1):
             row = measure(case.question, hits)
             save_result(file, row)

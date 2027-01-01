@@ -19,7 +19,7 @@
 ## 4. Variante con herramientas
 
 - [x] 4.1 Añadir `buscar` y `leer_archivo`, con tests de archivo no indexado, contraseña enmascarada y petición mal formada
-- [ ] 4.2 Evaluar `agent-tools` en `dev` y conservarla o retirarla según el diseño
+- [x] 4.2 Evaluar `agent-tools` en `dev` y conservarla o retirarla según el diseño
 
 ## 5. Decidir y cerrar
 

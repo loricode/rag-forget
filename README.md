@@ -9,7 +9,7 @@ Está hecho desde cero y por fases, para entender cada pieza antes de usar un fr
 | 2 | PostgreSQL + pgvector, búsqueda híbrida, 30 preguntas de prueba | ✅ |
 | 3 | Motor vectorial en C++ (SIMD, HNSW) con pybind11 | Aplazada |
 | 4 | El mismo RAG con LangChain, comparado con el propio | ✅ |
-| 5 | Agente con LangGraph | |
+| 5 | Agente con LangGraph, medido frente al propio | ✅ |
 | 6 | API en ASP.NET Core y chat en React | |
 
 ## Instalar
@@ -222,19 +222,19 @@ python -m ragforge ask "¿cuántas frutas necesito para ganar una vida?" --pipel
 
 Si la primera respuesta es «No lo encuentro», `agent` vuelve a preguntar con los 2 mejores fragmentos y pide el dato
 más cercano. Solo lo acepta si trae una cita válida, y lo presenta como «Lo más cercano en los documentos». Los pasos
-los decide el código, no el modelo. `agent-tools` añade un paso más: el modelo puede buscar otra cosa o leer un
-archivo del índice. Con las 24 preguntas `dev` y `ministral-3:3b`:
+los decide el código, no el modelo. También se probó `agent-tools`, donde el modelo podía además buscar otra cosa o
+leer un archivo del índice. Con las 24 preguntas `dev` y `ministral-3:3b`:
 
 | Versión | Correctas | Citas correctas | Invenciones | Segundos del LLM (media / máximo) |
 |---|---|---|---|---|
 | **`native` (predeterminada)** | 19 | 13 de 14 | 0 | 14 / 25 |
 | `agent` | 21 | 15 de 16 | 0 | 16 / 36 |
-| `agent-tools` | 21 | 15 de 16 | 0 | 21 / 44 |
+| `agent-tools` (retirada) | 21 | 15 de 16 | 0 | 21 / 44 |
 
 - **`agent` mejora dos respuestas**, pero el mínimo fijado antes de medir eran 22. Por eso es opcional y no se ha medido
   con preguntas `test`. Además, se diseñó mirando preguntas `dev`, así que con otras puede ayudar menos.
 - **Las herramientas no aportan nada aquí:** las respuestas son las mismas y tarda más. El modelo repite la búsqueda con
-  casi las mismas palabras.
+  casi las mismas palabras. Se retiró; el código está en el commit `b3f0eb2`.
 
 ## Límites
 

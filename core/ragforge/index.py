@@ -45,10 +45,6 @@ class VectorIndex:
     def has(self, path: str, contains: str) -> bool:
         return any(c.path == path and contains in c.text for c in self.chunks)
 
-    def file(self, path: str) -> list[Chunk]:
-        """Los fragmentos de un archivo, en orden. Vacío si no está indexado."""
-        return [c for c in self.chunks if c.path == path]
-
     def fingerprint(self) -> str:
         """Cambia si cambian los fragmentos o el modelo."""
         return hashlib.md5(repr((self.model, self.chunks)).encode()).hexdigest()

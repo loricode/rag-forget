@@ -5,10 +5,8 @@ import pytest
 from test_ragforge import CHUNKS, FakeEmbedder
 
 import ragforge.__main__ as cli
-from ragforge.chunker import Chunk, chunk_documents
 from ragforge.index import Hit, VectorIndex
 from ragforge.llm import LLMError
-from ragforge.loader import load_documents
 
 pytest.importorskip("langgraph", reason='falta LangGraph: pip install -e "core[agent]"')
 from test_langchain import fake  # noqa: E402, F401
@@ -109,75 +107,3 @@ def test_missing_langgraph_is_explained(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr("sys.argv", ["ragforge", "--data", str(tmp_path), "ask", "¿red?", "--pipeline", "agent"])
     assert cli.main() == 1
     assert 'pip install -e "core[agent]"' in capsys.readouterr().err
-
-
-# --- herramientas ---
-
-NEW = Chunk("src/main.cpp", 10, 14, "", "el juego usa raylib")
-
-
-def tools_for(searches=None, chunks=(*CHUNKS, NEW)):
-    def find(query):
-        if searches is not None:
-            searches.append(query)
-        return [Hit(NEW, 1.0)]
-    return agent.make_tools(find, VectorIndex(list(chunks), [0] * len(chunks), "m").file)
-
-
-def test_tool_is_used_once_and_its_fragments_are_cited(fake):
-    searches = []
-    server = fake(NO, NO, ("buscar", {"consulta": "raylib"}), "Usa raylib [1]")
-    answer = agent.ask("¿motor?", HITS, server.llm(), tools_for(searches))
-    assert (answer.text, answer.attempts) == ("Usa raylib [1]", (NO, NO, "Usa raylib [1]"))
-    assert answer.hits[0].chunk == NEW and searches == ["raylib"]  # la cita apunta a lo que trajo la herramienta
-    assert len(server.requests) == 4 and answer.usage.read_seconds == 8  # también se cuenta elegir la herramienta
-    assert {t["function"]["name"] for t in server.requests[2]["tools"]} == {"buscar", "leer_archivo"}
-
-
-def test_no_fourth_attempt_and_the_first_answer_stays(fake):
-    server = fake("No lo encuentro en los documentos. Falta el motor.", NO, ("buscar", {"consulta": "x"}), NO)
-    answer = agent.ask("¿motor?", HITS, server.llm(), tools_for())
-    assert answer.text.endswith("Falta el motor.") and answer.hits == HITS and len(server.requests) == 4
-
-
-def test_tool_is_not_offered_if_the_second_attempt_works(fake):
-    server = fake(NO, "Usa UDP [2]")
-    assert agent.ask("¿red?", HITS, server.llm(), tools_for()).cited == [2] and len(server.requests) == 2
-
-
-@pytest.mark.parametrize("request_", [
-    "No hace falta buscar: es Overwatch [1]",            # contesta en vez de pedir
-    ("borrar_archivo", {"ruta": "a.md"}),                # no existe
-    ("buscar", {}),                                      # falta un argumento
-    ("buscar", {"consulta": "  "}),
-    ("leer_archivo", {"ruta": "a.md", "linea": "diez"}),
-    ("leer_archivo", {"ruta": "../../.ssh/id_rsa"}),
-    ("leer_archivo", {"ruta": "a.md"}),                  # ya lo había visto
-])
-def test_bad_tool_request_keeps_the_best_answer(fake, request_):
-    server = fake(NO, NO, request_)
-    answer = agent.ask("¿motor?", HITS, server.llm(), tools_for())
-    assert answer.text == NO and len(server.requests) == 3
-
-
-def test_read_file_uses_the_index_and_never_the_disk(tmp_path, monkeypatch):
-    (tmp_path / "config.py").write_text('host = "a"\npassword = "Secreta-123"\n', encoding="utf-8")
-    chunks = chunk_documents(load_documents(tmp_path))
-    read = tools_for(chunks=chunks)["leer_archivo"]
-    (tmp_path / "config.py").write_text("cambiado", encoding="utf-8")
-    monkeypatch.chdir(tmp_path)
-    text = "\n".join(h.chunk.text for h in read.invoke({"ruta": "config.py"}))
-    assert 'host = "a"' in text and "Secreta-123" not in text and "cambiado" not in text
-    assert read.invoke({"ruta": str(tmp_path / "config.py")}) == []
-
-
-def test_read_file_starts_at_the_line_and_respects_the_budget():
-    long = [Chunk("x.md", n, n + 9, "", "a" * 1000) for n in (1, 11, 21, 31, 41)]
-    read = tools_for(chunks=long)["leer_archivo"]
-    assert [h.chunk.start for h in read.invoke({"ruta": "x.md", "linea": 15})] == [11, 21]
-
-
-def test_time_limit_also_stops_the_tool():
-    assert agent.next_step(2, True, 61, "disponible")[0] == "terminar"
-    assert agent.next_step(2, True, 61, "con resultado")[0] == "terminar"
-    assert agent.next_step(2, True, 5, "sin resultado")[0] == "terminar"

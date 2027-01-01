@@ -102,7 +102,7 @@ Cambiar la versión predeterminada obligaría a instalar LangGraph. Si el agente
 | Segundos del LLM, media / máximo | 14 / 25 | 16 / 36 | 21 / 44 | 20 / 60 |
 
 - `agent` corrige las frutas y Java, revisadas a mano. Le falta una respuesta para el primer criterio y cumple los demás.
-- `agent-tools` da las mismas 24 respuestas. Usó la herramienta en 9 preguntas: al repetir la petición, el modelo eligió siempre `buscar`, con casi las mismas palabras de la pregunta, y nunca `leer_archivo`. No cumple la condición para conservarla.
+- `agent-tools` da las mismas 24 respuestas. Usó la herramienta en 9 preguntas: al repetir la petición, el modelo eligió siempre `buscar`, con casi las mismas palabras de la pregunta, y nunca `leer_archivo`. No cumple la condición para conservarla y se retira: el código y las pruebas quedan en el commit anterior (`b3f0eb2`).
 - Ninguna pasa a `test`: las 12 preguntas nuevas no se gastan y `native` sigue siendo la versión predeterminada.
 
 ## Risks / Trade-offs

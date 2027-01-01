@@ -34,21 +34,6 @@ Si la primera respuesta dice que la información no está, el agente MUST intent
 - **WHEN** el segundo intento cita `[2]`
 - **THEN** la fuente mostrada es el mismo fragmento 2 de la búsqueda
 
-### Requirement: Herramientas limitadas
-La variante `agent-tools` MUST ofrecer solo `buscar` y `leer_archivo`, ambas de lectura, y ejecutar como mucho una por pregunta. `leer_archivo` MUST leer únicamente contenido indexado.
-
-#### Scenario: Archivo fuera del proyecto
-- **WHEN** el modelo pide leer `../../.ssh/id_rsa` o un archivo no indexado
-- **THEN** la herramienta responde que no está en el índice y no accede al disco
-
-#### Scenario: Contraseña enmascarada
-- **WHEN** el modelo lee unas líneas que contienen una contraseña
-- **THEN** recibe el texto enmascarado
-
-#### Scenario: Petición mal formada
-- **WHEN** el modelo pide una herramienta inexistente o con argumentos no válidos
-- **THEN** no se ejecuta nada y se mantiene la mejor respuesta disponible
-
 ### Requirement: Límites de pasos y tiempo
 El agente MUST terminar siempre, con un máximo de llamadas al modelo por pregunta y un tiempo a partir del cual no empieza otro paso.
 
