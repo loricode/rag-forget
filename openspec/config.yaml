@@ -4,7 +4,7 @@ context: |
   Producto: rag-forge, asistente que responde sobre el código y los documentos del usuario citando archivo y líneas.
   Objetivo: aprender RAG y agentes por fases y servir de portafolio. Se construye primero sin frameworks
   para entender cada pieza; el autor escribe parte del código en core/ejercicios/.
-  Fases: 1 RAG en Python puro (hecha); 2 PostgreSQL + pgvector, búsqueda híbrida y evaluación;
+  Fases: 1 RAG en Python puro (hecha); 2 PostgreSQL + pgvector, búsqueda híbrida y evaluación (hecha);
   3 motor C++ con pybind11; 4 LangChain; 5 LangGraph; 6 ASP.NET Core y chat en React.
   Idioma: artefactos, documentación, comentarios y mensajes en español; identificadores en inglés.
   Núcleo: Python 3.12, NumPy, fastembed (multilingual-e5-small en ONNX, CPU), httpx, pytest. Código en core/.

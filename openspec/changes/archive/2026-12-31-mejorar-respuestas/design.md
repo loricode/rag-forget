@@ -18,8 +18,50 @@ Las instrucciones actuales pueden favorecer dos de los fallos: insisten en poner
 |---|---|---|---|---|---|
 | Actual, sin reintento | 14 | 10 de 10 | 1 | 1 | 14 s |
 | Actual, con reintento (base) | 15 | 11 de 11 | 1 | 0 | 14 s |
+| 1. Frase primero | 17 | 10 de 13 | 1 | 0 | 14 s |
+| 1 + 2. Premisas falsas | 15 | 10 de 12 | 2 | 0 | 14 s |
+| 1 + 3. Responder o negar | 15 | 9 de 12 | 2 | 0 | 14 s |
+| 1 + 4. El más relevante al final | 15 | 9 de 11 | 1 | 0 | 14 s |
 
 El reintento se adopta: arregla la única respuesta vacía y casi no cuesta, porque Ollama reutiliza la lectura (los dos intentos suman 14 segundos, la media de una respuesta normal). Las dos primeras filas salen de una sola ejecución, ya que se guarda también el primer intento.
+
+La variante 1 se conserva: acierta 2 más (Unity o Unreal, y Java) sin más invenciones y ya no necesita reintentos. Pero empeora las citas: al revisar las 3 señaladas, el fragmento citado no contiene el dato. Si no se recuperan, el prompt final no cumplirá el criterio 3.
+
+La variante 2 se descarta: acierta 2 menos, añade una invención («Los jugadores 1 y 2 tienen 10 y 7 puntos» a la pregunta sobre reseñas) y no arregla ninguna premisa falsa.
+
+La variante 3 se descarta: elimina las respuestas contradictorias, pero acierta 2 menos y añade una invención. Al prohibir la contradicción, el modelo se queda con «No lo encuentro», no con el dato.
+
+La variante 4 se descarta: recupera dos citas y estropea otra, pero vuelve a fallar Java y Unity o Unreal.
+
+**Decisión sobre el prompt:** se mantiene el actual con el reintento. La mejor variante (la 1) no cumple dos criterios: 17 correctas en lugar de 18, y citas de 11 de 11 a 10 de 13. Como quedan menos de 18, se pasa a comparar otro modelo (decisión 6).
+
+«Espera a que caiga», a la pregunta del tiburón, es un consejo correcto que la regla suspende porque no aclara que no se le puede vencer. Aceptarlo sumaría 1 a las variantes 2 y 4, que se quedarían en 16: no cambia ninguna decisión.
+
+### Otro modelo: `ministral-3:3b`
+
+3,0 GB, licencia Apache 2.0. Mismas preguntas, fragmentos y prompt que la base:
+
+| Modelo | Correctas | Citas correctas | Invenciones | Contradictorias | Tiempo medio |
+|---|---|---|---|---|---|
+| `gemma3:4b` | 15 | 11 de 11 | 1 | 1 | 14 s |
+| `ministral-3:3b` | 19 | 13 de 14 | 0 | 2 | 14 s |
+
+Cumple tres criterios, pero no el de las citas tal como está escrito: la proporción baja del 100 % al 93 %. El fallo es una respuesta sin cita (raylib, en «¿Unity o Unreal?»), no una cita equivocada, y `gemma3:4b` falla esa pregunta. En las 11 que aciertan los dos con cita, ambos citan bien las 11. El autor lo adopta como excepción a ese criterio.
+
+Dos de sus aciertos (Unity o Unreal, y el tiburón) dicen «No lo encuentro» antes de dar el dato. Sin contarlos serían 17 frente a 15.
+
+El resumen automático daba 20: aprobaba la pregunta de Java por mencionar «Java/C++» sin corregir la premisa. Se corrigió la regla y se volvieron a puntuar todas las evaluaciones; las de `gemma3:4b` no cambian.
+
+### Comprobación con `test` (12 preguntas, una sola medición)
+
+| Modelo | Correctas | Citas correctas | Invenciones | Tiempo medio |
+|---|---|---|---|---|
+| `gemma3:4b` | 8 | 6 de 6 | 0 | 13 s |
+| `ministral-3:3b` | 8 | 6 de 6 | 0 | 14 s |
+
+Empatan y fallan las mismas cuatro: la medusa (la búsqueda no encontró el fragmento) y las 3 premisas falsas, a las que contestan «No lo encuentro» con el dato delante. La ventaja de `dev` no se confirma. Se mantiene `ministral-3:3b` porque no es peor en `test`, es mejor en `dev` y tarda lo mismo. Las premisas falsas siguen sin resolverse.
+
+### Detalle de la base
 
 Fallos de la base: 1 de búsqueda, 7 de lectura (las 5 premisas falsas, entre ellos) y 1 invención. Al revisar las respuestas se corrigió una regla que daba por buena «Menos de 8 m/s», que no es la velocidad del jugador. Por tanto, adoptar un prompt exige al menos 18 correctas.
 

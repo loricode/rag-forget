@@ -3,6 +3,9 @@
 Comprueba con:  python -m pytest core/ejercicios
 Usa solo Python y `math`, sin NumPy: así ves qué hace por dentro.
 """
+import re
+
+CITATION = re.compile(r"\[\d+(?:\s*,\s*\d+)*\]")  # [5] o [2, 5]
 
 
 def cosine(a: list[float], b: list[float]) -> float:
@@ -46,7 +49,11 @@ def rrf(rankings: list[list[int]], k: int = 60) -> list[int]:
     Devuelve los elementos sin repetir, de mayor a menor suma. En empate, primero el que apareció antes.
     [[1, 2], [2, 3]] -> [2, 1, 3], porque el 2 está en las dos listas.
     """
-    raise NotImplementedError
+    scores = {}  # un dict recuerda el orden de llegada: así se resuelven los empates
+    for ranking in rankings:
+        for place, item in enumerate(ranking, start=1):
+            scores[item] = scores.get(item, 0) + 1 / (k + place)
+    return sorted(scores, key=scores.get, reverse=True)  # sorted no altera el orden de los empatados
 
 
 def is_correct(answer: str, options: list[str]) -> bool:
@@ -57,7 +64,10 @@ def is_correct(answer: str, options: list[str]) -> bool:
     - Las citas no cuentan: en «Hay ocho [5]» no aparece el 5.
     Pista: el módulo `re`, con (?<!...) y (?!...) para mirar qué hay antes y después.
     """
-    raise NotImplementedError
+    text = CITATION.sub(" ", answer).lower()
+    # Delante no puede haber letra, cifra ni «5.» o «5,»; detrás, lo mismo al revés.
+    return any(re.search(rf"(?<!\w)(?<!\d[.,]){re.escape(option.lower())}(?!\w)(?![.,]\d)", text)
+               for option in options)
 
 
 def is_empty_answer(text: str) -> bool:
@@ -67,4 +77,4 @@ def is_empty_answer(text: str) -> bool:
     - «5 [3]» no lo está: el 5 es la respuesta.
     Pista: quita las citas con re.sub y mira si queda algún carácter con str.isalnum().
     """
-    raise NotImplementedError
+    return not any(c.isalnum() for c in CITATION.sub("", text))

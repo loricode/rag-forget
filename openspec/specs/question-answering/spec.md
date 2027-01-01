@@ -2,7 +2,6 @@
 
 ## Purpose
 Responde preguntas usando solo los fragmentos encontrados en el corpus y permite comprobar de dónde sale cada afirmación.
-
 ## Requirements
 ### Requirement: Búsqueda por significado
 El sistema MUST devolver los `k` fragmentos más parecidos a la pregunta, ordenados de mayor a menor similitud y con su origen. La búsqueda MUST funcionar sin ningún LLM configurado.
@@ -48,3 +47,46 @@ El sistema MUST permitir elegir entre Ollama y Anthropic por configuración, con
 #### Scenario: Proveedor desconocido
 - **WHEN** `RAG_LLM` contiene un valor no admitido
 - **THEN** el sistema muestra las opciones válidas
+
+### Requirement: Límite de texto entregado al LLM
+El sistema MUST entregar los fragmentos por orden de relevancia sin superar un presupuesto de caracteres configurable. MUST entregar siempre al menos el primero y MUST NOT cortar fragmentos por la mitad.
+
+#### Scenario: Presupuesto agotado
+- **WHEN** el presupuesto es de 2400 caracteres y los resultados miden 1000 cada uno
+- **THEN** se entregan los dos primeros
+
+#### Scenario: Primer fragmento mayor que el presupuesto
+- **WHEN** el primer resultado supera por sí solo el presupuesto
+- **THEN** se entrega ese fragmento completo y ningún otro
+
+#### Scenario: Numeración de las citas
+- **WHEN** el presupuesto deja fuera algunos resultados
+- **THEN** solo los fragmentos entregados tienen número, y citar uno excluido se detecta como cita inventada
+
+### Requirement: Respuestas vacías
+El sistema MUST considerar vacía una respuesta que, sin sus citas, no contenga letras ni números. Ante una respuesta vacía MUST pedir al LLM, una sola vez, que conteste con una frase completa. MUST NOT reintentar las respuestas que tengan contenido.
+
+#### Scenario: Reintento con éxito
+- **WHEN** el LLM responde «[5][1]» y en el segundo intento «Empieza con cinco vidas [5]»
+- **THEN** se muestra la segunda respuesta con sus fuentes y sin avisos
+
+#### Scenario: Sigue vacía
+- **WHEN** los dos intentos contienen solo citas
+- **THEN** el sistema avisa de que el modelo no redactó una respuesta, muestra las fuentes citadas y no hace un tercer intento
+
+#### Scenario: Respuesta corta
+- **WHEN** el LLM responde «5 [3]»
+- **THEN** se acepta sin reintentar
+
+#### Scenario: Información no encontrada
+- **WHEN** el LLM responde «No lo encuentro en los documentos.»
+- **THEN** se acepta sin reintentar
+
+#### Scenario: Error durante el reintento
+- **WHEN** el LLM deja de responder en el segundo intento
+- **THEN** el sistema informa del error del proveedor y no muestra la respuesta vacía como válida
+
+#### Scenario: Coste del reintento
+- **WHEN** se hace un reintento
+- **THEN** los tokens y tiempos de la respuesta incluyen los dos intentos
+

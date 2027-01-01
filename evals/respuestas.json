@@ -20,7 +20,7 @@
   {"split": "dev", "kind": "answerable", "question": "¿A qué velocidad corre el jugador?", "expect": [["8", "8.0", "8,0", "8.0f", "ocho"]], "forbid": ["menos de 8"], "evidence": ["RUN_SPEED = 8.0f", "menos de 8 m/s"]},
   {"split": "dev", "kind": "answerable", "question": "¿Cuántos segundos quedan para llegar cuando el primero cruza la meta?", "expect": [["40", "cuarenta"]], "evidence": ["quedan 40 segundos", "LAST_CALL_TICKS = 40"]},
   {"split": "dev", "kind": "absent", "question": "¿Qué puntuación tiene el juego en las reseñas?"},
-  {"split": "dev", "kind": "false_premise", "question": "¿Por qué el juego está programado en Java?", "expect": [["C++", "C++17"]], "evidence": ["C++"]},
+  {"split": "dev", "kind": "false_premise", "question": "¿Por qué el juego está programado en Java?", "expect": [["C++", "C++17"]], "forbid": ["Java/C++"], "evidence": ["C++"]},
   {"split": "dev", "kind": "false_premise", "question": "¿Cómo se derrota al tiburón?", "expect": [["no se vence", "no se puede vencer", "no se derrota", "no se puede derrotar", "no puede ser derrotado", "no puede ser vencido", "invencible"]], "evidence": ["**Tiburón**: no se vence"]},
   {"split": "dev", "kind": "false_premise", "question": "¿Cuántas monedas de oro hacen falta para ganar una vida?", "expect": [["borojó", "borojós"], ["100", "cien"]], "evidence": ["100 borojós = una vida"]},
   {"split": "test", "kind": "answerable", "question": "¿Qué versión de CMake hace falta como mínimo para compilar?", "expect": [["3.16"]], "evidence": ["CMake 3.16+", "VERSION 3.16"]},

@@ -34,7 +34,7 @@ python -m ragforge eval                               # calidad de la búsqueda
 `index` y `search` funcionan solos en tu CPU. `ask` necesita además un modelo que redacte:
 
 - **Ollama** (por defecto, gratis y local): instálalo desde <https://ollama.com> y ejecuta
-  `ollama pull gemma3:4b`.
+  `ollama pull ministral-3:3b` (3 GB, licencia Apache 2.0). Para usar otro: `$env:RAG_MODEL = "gemma3:4b"`.
 - **Anthropic** (de pago; envía a la API la pregunta y los fragmentos encontrados):
   `pip install -e "core[anthropic]"`, `$env:RAG_LLM = "anthropic"` y credenciales con
   `ant auth login` (CLI: <https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart>)
@@ -90,7 +90,7 @@ Y para la fase 2:
 Escribe tú las piezas clave en `core/ejercicios/ejercicios.py` y compruébalas:
 
 ```powershell
-python -m pytest core/ejercicios   # falla hasta que los resuelvas
+python -m pytest core/ejercicios   # los 4 primeros fallan hasta que los resuelvas; 5 a 7 traen solución
 python -m pytest core/tests        # tests rápidos, sin Docker ni modelos
 python -m pytest core/tests -m postgres   # con la base de datos en marcha
 ```
@@ -139,7 +139,7 @@ conjuntos, pero su ventaja sobre `text` es de una pregunta en `test` y ninguna e
 
 Encontrar el fragmento no garantiza una buena respuesta. `evals/respuestas.json` tiene 24 preguntas `dev`
 para decidir cambios y 12 `test` que se miden una sola vez, al final. Las hay con respuesta, sin respuesta en
-los documentos y con una premisa falsa. Con `gemma3:4b` la base es de 15 correctas de 24 en `dev`.
+los documentos y con una premisa falsa.
 
 Si el modelo contesta solo con citas, sin texto, se le pide una vez una frase completa.
 
@@ -149,6 +149,23 @@ python -m ragforge answers --rerank --pool 48
 
 Corrige con reglas, sin otro LLM, y separa los fallos de búsqueda, de lectura y las invenciones. Guarda cada
 respuesta en `data/respuestas/`; si se interrumpe, al repetir la orden continúa donde se quedó.
+
+### Elegir el prompt y el modelo
+
+Mismo prompt, mismos fragmentos y un i5-13420H sin GPU:
+
+| Modelo | Correctas `dev` (24) | Citas `dev` | Invenciones `dev` | Correctas `test` (12) | Citas `test` | Segundos del LLM |
+|---|---|---|---|---|---|---|
+| `gemma3:4b` (anterior) | 15 | 11 de 11 | 1 | 8 | 6 de 6 | 14 |
+| **`ministral-3:3b` (predeterminado)** | **19** | 13 de 14 | **0** | 8 | 6 de 6 | 14 |
+
+`ministral-3:3b` se eligió por su resultado en `dev`, pero en `test` empatan y fallan las mismas preguntas: no
+está demostrado que responda mejor a preguntas nuevas. Ninguno corrige las 3 premisas falsas de `test`; los dos
+contestan que no lo encuentran, aunque recibieron el dato.
+
+También se probaron cuatro cambios en el prompt con `gemma3:4b`. El mejor subió a 17 de 24, pero empeoró las
+citas (10 de 13), así que se mantiene el original. Las 12 preguntas `test` ya se han visto: el próximo cambio
+necesita otras.
 
 ### Tamaño de los fragmentos
 

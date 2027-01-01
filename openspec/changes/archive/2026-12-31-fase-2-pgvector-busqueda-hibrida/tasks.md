@@ -21,7 +21,7 @@
 ## 4. Búsqueda híbrida
 
 - [x] 4.1 Añadir la búsqueda por palabras y probarla con `WATER_Y`, plurales y caracteres especiales
-- [ ] 4.2 Ejercicio del autor: escribir `rrf()` en `core/ejercicios/`, con tests ya preparados
+- [x] 4.2 Ejercicio del autor: escribir `rrf()` en `core/ejercicios/`, con tests ya preparados. Resuelto por Claude a petición del autor
 - [x] 4.3 Integrar la fusión y la opción `--mode vector|text|hybrid` en `search`, `ask` y `eval`
 
 ## 5. Comparar y decidir

@@ -34,7 +34,7 @@ class LLM(Protocol):
 
 
 class OllamaLLM:
-    def __init__(self, model: str = "gemma3:4b", client: httpx.Client | None = None) -> None:
+    def __init__(self, model: str = "ministral-3:3b", client: httpx.Client | None = None) -> None:
         self.model = model
         # En CPU, leer los fragmentos y responder puede tardar minutos.
         self.client = client or httpx.Client(base_url="http://localhost:11434", timeout=600)

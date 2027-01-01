@@ -9,25 +9,25 @@
 
 ## 2. Respuestas vacías
 
-- [ ] 2.1 Ejercicio del autor: escribir `is_empty_answer()` en `core/ejercicios/` (enunciado y tests preparados), que distinga «5 [3]» de «[5][1].»
+- [x] 2.1 Ejercicio del autor: escribir `is_empty_answer()` en `core/ejercicios/` (enunciado y tests preparados), que distinga «5 [3]» de «[5][1].». Resuelto por Claude a petición del autor
 - [x] 2.2 Añadir el reintento y el aviso a `ask`, con tests de los seis escenarios usando un LLM simulado
 - [x] 2.3 Descargar el modelo de la memoria entre preguntas, pero no antes de un reintento, y comprobar con Ollama cuánto cuesta reintentar
 - [x] 2.4 Medir la base con reintento en `dev` y anotar cuántas respuestas vacías quedan
 
 ## 3. Variantes del prompt
 
-- [ ] 3.1 Medir «frase primero» y conservarla o descartarla según el diseño
-- [ ] 3.2 Medir «premisas falsas» y conservarla o descartarla
-- [ ] 3.3 Medir «responder o negar» y conservarla o descartarla
-- [ ] 3.4 Medir el orden de los fragmentos y conservarlo o descartarlo
-- [ ] 3.5 Aplicar los cuatro criterios y dejar en `rag.py` el prompt que corresponda
+- [x] 3.1 Medir «frase primero» y conservarla o descartarla según el diseño
+- [x] 3.2 Medir «premisas falsas» y conservarla o descartarla
+- [x] 3.3 Medir «responder o negar» y conservarla o descartarla
+- [x] 3.4 Medir el orden de los fragmentos y conservarlo o descartarlo
+- [x] 3.5 Aplicar los cuatro criterios y dejar en `rag.py` el prompt que corresponda
 
 ## 4. Otro modelo (solo si quedan menos de 18 correctas de 24)
 
-- [ ] 4.1 Proponer un candidato con su tamaño y licencia, y pedir permiso al autor para descargarlo; si no hace falta, anotarlo y cerrar este grupo
-- [ ] 4.2 Medirlo en `dev` y aplicar los criterios; si no los cumple, proponer borrarlo
+- [x] 4.1 Proponer un candidato con su tamaño y licencia, y pedir permiso al autor para descargarlo; si no hace falta, anotarlo y cerrar este grupo
+- [x] 4.2 Medirlo en `dev` y aplicar los criterios; si no los cumple, proponer borrarlo
 
 ## 5. Cierre
 
-- [ ] 5.1 Medir `test` una vez con la configuración inicial y con la elegida, y anotar el resultado en el README, mejore o no
-- [ ] 5.2 Pasar todos los tests y `openspec validate --all --strict`
+- [x] 5.1 Medir `test` una vez con la configuración inicial y con la elegida, y anotar el resultado en el README, mejore o no
+- [x] 5.2 Pasar todos los tests y `openspec validate --all --strict`

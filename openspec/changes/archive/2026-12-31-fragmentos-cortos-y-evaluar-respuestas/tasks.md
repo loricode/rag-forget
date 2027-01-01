@@ -1,7 +1,7 @@
 ## 1. Evaluar las respuestas
 
 - [x] 1.1 Escribir `evals/respuestas.json` con 16 preguntas: 10 con respuesta, 4 ausentes y 2 con premisa falsa; comprobar cada una contra el corpus
-- [ ] 1.2 Ejercicio del autor: escribir `is_correct()` en `core/ejercicios/` (enunciado y tests ya preparados) que incluyan `5` frente a `15`
+- [x] 1.2 Ejercicio del autor: escribir `is_correct()` en `core/ejercicios/` (enunciado y tests ya preparados) que incluyan `5` frente a `15`. Resuelto por Claude a petición del autor
 - [x] 1.3 Añadir la corrección con reglas y la clasificación de fallos, con tests sin LLM
 - [x] 1.4 Obtener de Ollama los tokens y tiempos de lectura y escritura, sin reutilizar la lectura anterior
 - [x] 1.5 Guardar cada respuesta en `data/`, reanudar una evaluación interrumpida y probarlo con un LLM simulado que falle a mitad
