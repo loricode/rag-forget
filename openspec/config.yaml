@@ -5,7 +5,7 @@ context: |
   Objetivo: aprender RAG y agentes por fases y servir de portafolio. Se construye primero sin frameworks
   para entender cada pieza; el autor escribe parte del código en core/ejercicios/.
   Fases: 1 RAG en Python puro (hecha); 2 PostgreSQL + pgvector, búsqueda híbrida y evaluación (hecha);
-  3 motor C++ con pybind11 (aplazada: no hace falta con el índice actual); 4 LangChain (hecha); 5 LangGraph (hecha: `agent` es opcional, `native` sigue por defecto); 6 ASP.NET Core y chat en React.
+  3 motor C++ con pybind11 (aplazada: no hace falta con el índice actual); 4 LangChain (hecha); 5 LangGraph (hecha: `agent` es opcional, `native` sigue por defecto); 6 ASP.NET Core y chat en React (hecha).
   Idioma: artefactos, documentación, comentarios y mensajes en español; identificadores en inglés.
   Núcleo: Python 3.12, NumPy, fastembed (multilingual-e5-small en ONNX, CPU), httpx, pytest. Código en core/.
   LLM: Ollama por defecto, Anthropic opcional.
