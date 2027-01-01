@@ -4,7 +4,7 @@ import sys
 import time
 from pathlib import Path
 
-from .answers import (answer_one, load_answer_cases, read_results, results_file, save_result,
+from .answers import (SPLITS, answer_one, load_answer_cases, read_results, results_file, save_result,
                       summary)
 from .chunker import chunk_documents
 from .embedder import E5Embedder
@@ -12,7 +12,7 @@ from .evaluate import evaluate, load_cases, report, split_valid
 from .index import VectorIndex
 from .llm import LLMError, OllamaLLM, make_llm
 from .loader import load_documents
-from .rag import BUDGET, ask, fit_budget
+from .rag import BUDGET, ask, fit_budget, is_empty_answer
 from .search import (MODES, RERANK_POOL, CrossEncoderReranker, open_store, retrieve,
                      store_name)
 
@@ -49,6 +49,7 @@ def main() -> int:
     p.add_argument("--budget", type=int, help="contar solo los fragmentos que caben en estos caracteres")
     p = commands.add_parser("answers", help="evaluar las respuestas del LLM (lento, se puede reanudar)")
     p.add_argument("file", type=Path, nargs="?", default=ROOT / "evals" / "respuestas.json")
+    p.add_argument("--split", choices=SPLITS, default="dev", help="test: solo al cerrar una fase")
     p.add_argument("--mode", choices=MODES)
     p.add_argument("--rerank", action="store_true")
     p.add_argument("--pool", type=int, default=RERANK_POOL)
@@ -86,7 +87,10 @@ def run(args: argparse.Namespace) -> None:
             print(f"[{n}] {hit.score:.3f}  {hit.chunk.source}\n      {preview}")
         return
     answer = ask(args.question, fit_budget(hits, args.budget), llm)
-    print(answer.text)
+    if is_empty_answer(answer.text):
+        print("Aviso: el modelo no redactó una respuesta. Mira las fuentes o cambia la pregunta.")
+    else:
+        print(answer.text)
     if answer.cited:
         print("\nFuentes:")
         for n in answer.cited:
@@ -139,10 +143,14 @@ def compare(args: argparse.Namespace, store) -> None:
 
 
 def evaluate_answers(args: argparse.Namespace, store, llm) -> None:
-    cases = load_answer_cases(args.file)
+    cases = load_answer_cases(args.file, args.split)
     mode = args.mode or store.modes[-1]
-    if isinstance(llm, OllamaLLM):
-        llm.fresh = True
+
+    def measure(question: str, hits: list) -> dict:
+        if isinstance(llm, OllamaLLM):
+            llm.unload()  # entre preguntas, no entre una respuesta y su reintento
+        return answer_one(question, hits, llm)
+
     settings = {"llm": type(llm).__name__, "model": llm.model, "corpus": store.fingerprint(), "mode": mode,
                 "rerank": args.pool if args.rerank else 0, "k": args.k, "budget": args.budget}
     file = results_file(args.data / "respuestas", settings)
@@ -157,14 +165,14 @@ def evaluate_answers(args: argparse.Namespace, store, llm) -> None:
                  for c in pending]
         del embedder, reranker
         for n, (case, hits) in enumerate(zip(pending, found), start=1):
-            row = answer_one(case.question, hits, llm)
+            row = measure(case.question, hits)
             save_result(file, row)
             seconds = f"{row['usage']['read_seconds'] + row['usage']['write_seconds']:.0f} s" if row["usage"] else ""
             print(f"[{n}/{len(pending)}] {seconds:>6}  {case.question}", flush=True)
             if n == 1:
                 first = row
         if first["usage"] and len(pending) > 1:  # ¿ha cambiado la velocidad del equipo durante la prueba?
-            again = answer_one(pending[0].question, found[0], llm)["usage"]
+            again = measure(pending[0].question, found[0])["usage"]
             print(f"Control: leer la primera pregunta tardó {first['usage']['read_seconds']:.0f} s al empezar "
                   f"y {again['read_seconds']:.0f} s al terminar")
     print("\n" + summary(cases, read_results(file)))

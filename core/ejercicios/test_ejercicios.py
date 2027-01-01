@@ -1,5 +1,5 @@
 import pytest
-from ejercicios import cosine, is_correct, recall_at_k, rrf, split_lines, top_k
+from ejercicios import cosine, is_correct, is_empty_answer, recall_at_k, rrf, split_lines, top_k
 
 
 def test_1_cosine():
@@ -46,3 +46,10 @@ def test_6_is_correct():
     assert is_correct("5", ["5"])
     for wrong in ("Son 15", "Son 50", "Mide 5.5 m", "Mide 1.5 m", "Hay ocho [5]", "Hay ocho [2, 5]", "encinco"):
         assert not is_correct(wrong, ["5", "cinco"]), wrong
+
+
+def test_7_is_empty_answer():
+    for empty in ("", "  ", "[5]", "[5][1].", "[1, 2]", "**[3]**"):
+        assert is_empty_answer(empty), empty
+    for full in ("5 [3]", "Sí.", "Son cinco [5]", "No lo encuentro en los documentos."):
+        assert not is_empty_answer(full), full

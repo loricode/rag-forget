@@ -58,3 +58,13 @@ def is_correct(answer: str, options: list[str]) -> bool:
     Pista: el módulo `re`, con (?<!...) y (?!...) para mirar qué hay antes y después.
     """
     raise NotImplementedError
+
+
+def is_empty_answer(text: str) -> bool:
+    """7. (Mejorar respuestas) ¿Se queda sin contenido la respuesta al quitarle las citas?
+
+    - «[5][1].» y «[1, 2]» están vacías: solo hay citas y signos.
+    - «5 [3]» no lo está: el 5 es la respuesta.
+    Pista: quita las citas con re.sub y mira si queda algún carácter con str.isalnum().
+    """
+    raise NotImplementedError

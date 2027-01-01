@@ -10,11 +10,13 @@ import unicodedata
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from .chunker import Chunk
 from .index import Hit
 from .llm import LLM
-from .rag import SYSTEM, ask
+from .rag import RETRY, SYSTEM, ask, build_prompt, is_empty_answer
 
 KINDS = ("answerable", "absent", "false_premise")
+SPLITS = ("dev", "test")
 # Formas de reconocer que la información no está.
 ABSTAIN = re.compile(r"no (lo |la |se |los |las )?(encuentr|mencion|especific|indic|aparec|proporcion|contien|inclu)"
                      r"|no (hay|existe) (ninguna )?(informacion|mencion|referencia)")
@@ -28,15 +30,19 @@ class AnswerCase:
     expect: list[list[str]] = field(default_factory=list)
     forbid: list[str] = field(default_factory=list)
     evidence: list[str] = field(default_factory=list)  # textos que respaldan la respuesta; basta uno
+    split: str = ""  # dev: para decidir cambios; test: se mide una vez, al final
 
 
-def load_answer_cases(file: Path) -> list[AnswerCase]:
+def load_answer_cases(file: Path, split: str = "dev") -> list[AnswerCase]:
     cases = [AnswerCase(**c) for c in json.loads(file.read_text(encoding="utf-8"))]
     for c in cases:
         if c.kind not in KINDS or (c.kind != "absent" and not (c.expect and c.evidence)):
             raise ValueError(f"Pregunta mal definida: «{c.question}»")
+        if c.split not in SPLITS:
+            raise ValueError(f"Falta indicar si es dev o test: «{c.question}»")
+    cases = [c for c in cases if c.split == split]
     if not cases:
-        raise ValueError(f"No hay preguntas en {file}")
+        raise ValueError(f"No hay preguntas {split} en {file}")
     return cases
 
 
@@ -61,6 +67,11 @@ def is_correct(answer: str, expect: list[list[str]], forbid: list[str] = ()) -> 
 
 def abstains(answer: str) -> bool:
     return ABSTAIN.search(_plain(answer)) is not None
+
+
+def contradicts(answer: str, cited: list[int]) -> bool:
+    """Dice que no lo encuentra y a la vez cita un fragmento. Solo se cuenta; no cambia la nota."""
+    return "no lo encuentro" in _plain(answer) and bool(cited)
 
 
 @dataclass(frozen=True)
@@ -88,9 +99,15 @@ def grade(case: AnswerCase, answer: str, texts: list[str], cited: list[int]) -> 
 
 # --- ejecutar y guardar ---
 
+def prompt_id() -> str:
+    """Huella de todo el texto fijo. Construye un prompt de ejemplo para captar también formato y orden."""
+    sample = [Hit(Chunk("a.md", 1, 2, "", "uno"), 1.0), Hit(Chunk("b.md", 3, 4, "", "dos"), 0.5)]
+    return hashlib.sha256("\0".join((SYSTEM, build_prompt("¿?", sample), RETRY)).encode()).hexdigest()[:12]
+
+
 def results_file(folder: Path, settings: dict) -> Path:
     """Un archivo por configuración: si cambia algo, no se mezclan respuestas."""
-    settings = {**settings, "prompt": hashlib.sha256(SYSTEM.encode()).hexdigest()[:12]}
+    settings = {**settings, "prompt": prompt_id()}
     key = hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()[:12]
     file = folder / f"{key}.jsonl"
     if not file.exists():
@@ -112,7 +129,8 @@ def read_results(file: Path) -> dict[str, dict]:
 
 def answer_one(question: str, hits: list[Hit], llm: LLM) -> dict:
     answer = ask(question, hits, llm)
-    return {"question": question, "answer": answer.text, "cited": answer.cited, "invalid": answer.invalid,
+    return {"question": question, "answer": answer.text, "first": answer.first,
+            "cited": answer.cited, "invalid": answer.invalid,
             "sources": [h.chunk.source for h in hits], "texts": [h.chunk.text for h in hits],
             "usage": asdict(answer.usage) if answer.usage else None}
 
@@ -142,6 +160,10 @@ def summary(cases: list[AnswerCase], results: dict[str, dict]) -> str:
     cites = [g.citation for g in grades if g.citation is not None]
     lines += ["", f"Correctas: {count['ok']} de {len(grades)}   Citas correctas: {sum(cites)} de {len(cites)}",
               f"Fallos: {count['search']} de búsqueda, {count['reading']} de lectura, {count['invention']} invenciones"]
+    rows = [results[c.question] for c in done]
+    lines.append(f"Reintentos: {sum(r['first'] is not None for r in rows)}   "
+                 f"Siguen vacías: {sum(is_empty_answer(r['answer']) for r in rows)}   "
+                 f"Contradictorias: {sum(contradicts(r['answer'], r['cited']) for r in rows)}")
     usages = [u for c in done if (u := results[c.question]["usage"])]
     if usages:
         mean = {k: sum(u[k] for u in usages) / len(usages) for k in usages[0]}

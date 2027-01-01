@@ -137,8 +137,11 @@ conjuntos, pero su ventaja sobre `text` es de una pregunta en `test` y ninguna e
 
 ### Evaluar las respuestas
 
-Encontrar el fragmento no garantiza una buena respuesta. `evals/respuestas.json` tiene 16 preguntas: 10 con
-respuesta, 4 cuya respuesta no está en los documentos y 2 con una premisa falsa.
+Encontrar el fragmento no garantiza una buena respuesta. `evals/respuestas.json` tiene 24 preguntas `dev`
+para decidir cambios y 12 `test` que se miden una sola vez, al final. Las hay con respuesta, sin respuesta en
+los documentos y con una premisa falsa. Con `gemma3:4b` la base es de 15 correctas de 24 en `dev`.
+
+Si el modelo contesta solo con citas, sin texto, se le pide una vez una frase completa.
 
 ```powershell
 python -m ragforge answers --rerank --pool 48

@@ -34,24 +34,30 @@ class LLM(Protocol):
 
 
 class OllamaLLM:
-    def __init__(self, model: str = "gemma3:4b", client: httpx.Client | None = None,
-                 fresh: bool = False) -> None:
+    def __init__(self, model: str = "gemma3:4b", client: httpx.Client | None = None) -> None:
         self.model = model
-        self.fresh = fresh  # descargar el modelo tras responder, para medir tiempos sin lecturas en caché
         # En CPU, leer los fragmentos y responder puede tardar minutos.
         self.client = client or httpx.Client(base_url="http://localhost:11434", timeout=600)
 
     def generate(self, system: str, prompt: str) -> Reply:
-        extra = {"keep_alive": 0} if self.fresh else {}
+        data = self._post("/api/chat", {
+            "model": self.model,
+            "stream": False,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+            # num_ctx: si el prompt no cabe, Ollama lo recorta SIN avisar y se pierden fragmentos.
+            "options": {"temperature": 0, "num_ctx": 8192},
+        })
+        usage = Usage(data.get("prompt_eval_count", 0), data.get("prompt_eval_duration", 0) / 1e9,
+                      data.get("eval_count", 0), data.get("eval_duration", 0) / 1e9)  # vienen en nanosegundos
+        return Reply(data["message"]["content"], usage)
+
+    def unload(self) -> None:
+        """Quita el modelo de la RAM. Al evaluar evita que una pregunta aproveche lo leído en otra."""
+        self._post("/api/generate", {"model": self.model, "keep_alive": 0})
+
+    def _post(self, path: str, body: dict) -> dict:
         try:
-            response = self.client.post("/api/chat", json={
-                "model": self.model,
-                "stream": False,
-                **extra,
-                "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
-                # num_ctx: si el prompt no cabe, Ollama lo recorta SIN avisar y se pierden fragmentos.
-                "options": {"temperature": 0, "num_ctx": 8192},
-            })
+            response = self.client.post(path, json=body)
         except httpx.TimeoutException as e:
             raise LLMError("Ollama tardó demasiado. Prueba un modelo más pequeño con RAG_MODEL.") from e
         except httpx.TransportError as e:
@@ -60,10 +66,7 @@ class OllamaLLM:
             raise LLMError(f"Falta el modelo. Descárgalo con: ollama pull {self.model}")
         if response.is_error:
             raise LLMError(f"Ollama respondió {response.status_code}: {response.text[:300]}")
-        data = response.json()
-        usage = Usage(data.get("prompt_eval_count", 0), data.get("prompt_eval_duration", 0) / 1e9,
-                      data.get("eval_count", 0), data.get("eval_duration", 0) / 1e9)  # vienen en nanosegundos
-        return Reply(data["message"]["content"], usage)
+        return response.json()
 
 
 class AnthropicLLM:
