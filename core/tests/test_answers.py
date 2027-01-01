@@ -8,7 +8,7 @@ from test_ragforge import CHUNKS, FakeEmbedder
 import ragforge.__main__ as cli
 from ragforge import answers
 from ragforge.answers import (AnswerCase, abstains, contradicts, grade, is_correct,
-                              load_answer_cases)
+                              load_answer_cases, summary)
 from ragforge.index import Hit, VectorIndex
 from ragforge.llm import LLMError, OllamaLLM, Reply, Usage
 from ragforge.rag import ask, is_empty_answer
@@ -57,7 +57,7 @@ def test_grade(case, answer, texts, cited, outcome, citation):
 
 
 def test_question_file_is_well_formed():
-    for split, expected in (("dev", [14, 5, 5]), ("test", [7, 2, 3])):
+    for split, expected in (("dev", [14, 5, 5]), ("test", [4, 4, 4]), ("seen", [7, 2, 3])):
         cases = load_answer_cases(cli.ROOT / "evals" / "respuestas.json", split)
         assert [sum(c.kind == k for c in cases) for k in ("answerable", "absent", "false_premise")] == expected
 
@@ -141,6 +141,19 @@ def test_other_settings_do_not_reuse_answers(run):
     llm = FlakyLLM()
     run(llm, "--budget", "50")
     assert llm.calls == 5
+
+
+def test_summary_separates_clear_answers_and_agent_attempts():
+    def row(question, answer, seconds, attempts=()):
+        return {"question": question, "answer": answer, "first": None, "cited": [1], "texts": ["raylib LIVES = 5"],
+                "usage": {"read_tokens": 1, "read_seconds": seconds, "write_tokens": 1, "write_seconds": 0},
+                **({"attempts": attempts} if attempts else {})}
+    rows = [row(ENGINE.question, "No lo encuentro en los documentos. Usa raylib [1]", 10),
+            row(LIVES.question, "Son 5 [1]", 30, ("No lo encuentro", "Son 5 [1]")),
+            row(PRICE.question, "No lo encuentro", 20, ("No lo encuentro", "No lo encuentro"))]
+    text = summary([ENGINE, LIVES, PRICE], {r["question"]: r for r in rows})
+    assert "Correctas: 3 de 3" in text and "Aciertos claros: 1 de 2" in text
+    assert "Segundos intentos: 2   Respuestas cambiadas: 1" in text and "Máximo: 30 s" in text
 
 
 def test_split_test_only_on_request(run, capsys):

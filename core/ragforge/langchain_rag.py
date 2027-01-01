@@ -153,21 +153,25 @@ def run_rag(question: str, find: Callable[[str], list[Hit]], llm: OllamaLLM, deb
     return _invoke(chain, question, llm, debug)
 
 
+def debug(text: str) -> None:
+    print(f"[debug] {text}", file=sys.stderr)
+
+
 class StepLogger(BaseCallbackHandler):
     """--debug: LangChain avisa al empezar y al terminar cada paso. Se escribe en stderr y no sale del PC."""
-    STEPS = ("buscar", "generar", "reintentar si está vacía", "comprobar citas")
 
-    def __init__(self) -> None:
-        self.running: dict = {}
+    def __init__(self, steps=("buscar", "generar", "reintentar si está vacía", "comprobar citas"),
+                 messages: bool = True) -> None:
+        self.steps, self.messages, self.running = steps, messages, {}
 
     def _start(self, run_id, name) -> None:
-        if name in self.STEPS:
+        if name in self.steps:
             self.running[run_id] = (name, time.perf_counter())
 
     def _end(self, run_id, detail: str = "") -> None:
         if run_id in self.running:
             name, begin = self.running.pop(run_id)
-            print(f"[debug] {name}: {(time.perf_counter() - begin) * 1000:.0f} ms{detail}", file=sys.stderr)
+            debug(f"{name}: {(time.perf_counter() - begin) * 1000:.0f} ms{detail}")
 
     def on_chain_start(self, serialized, inputs, *, run_id, name=None, **kwargs) -> None:
         self._start(run_id, name)
@@ -182,8 +186,8 @@ class StepLogger(BaseCallbackHandler):
         self._end(run_id, "".join(f"\n          [{n}] {to_hit(d).chunk.source}" for n, d in enumerate(documents, 1)))
 
     def on_chat_model_start(self, serialized, messages, *, run_id, **kwargs) -> None:
-        for message in messages[0]:
-            print(f"[debug] mensaje {message.type}: {len(message.text)} caracteres", file=sys.stderr)
+        for message in messages[0] if self.messages else []:
+            debug(f"mensaje {message.type}: {len(message.text)} caracteres")
 
 
 # --- versión básica: también trocea y busca con LangChain ---

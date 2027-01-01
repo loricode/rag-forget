@@ -158,6 +158,12 @@ class PostgresStore:
                               [path, contains]).fetchone()
         return row[0]
 
+    def file(self, path: str) -> list[Chunk]:
+        """Los fragmentos de un archivo, en orden. Vacío si no está indexado."""
+        rows = self.db.execute("SELECT path, start_line, end_line, heading, body FROM chunks WHERE path = %s "
+                               "ORDER BY start_line, id", [path]).fetchall()
+        return [Chunk(*row) for row in rows]
+
     def fingerprint(self) -> str:
         """Cambia si cambian los archivos, el modelo o el troceado."""
         return self.db.execute("SELECT md5(coalesce(string_agg(path || digest, '|' ORDER BY path), '')) "

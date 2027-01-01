@@ -16,7 +16,7 @@ from .llm import LLM
 from .rag import RETRY, SYSTEM, ask, build_prompt, is_empty_answer
 
 KINDS = ("answerable", "absent", "false_premise")
-SPLITS = ("dev", "test")
+SPLITS = ("dev", "test", "seen")
 # Formas de reconocer que la información no está.
 ABSTAIN = re.compile(r"no (lo |la |se |los |las )?(encuentr|mencion|especific|indic|aparec|proporcion|contien|inclu)"
                      r"|no (hay|existe) (ninguna )?(informacion|mencion|referencia)")
@@ -30,7 +30,7 @@ class AnswerCase:
     expect: list[list[str]] = field(default_factory=list)
     forbid: list[str] = field(default_factory=list)
     evidence: list[str] = field(default_factory=list)  # textos que respaldan la respuesta; basta uno
-    split: str = ""  # dev: para decidir cambios; test: se mide una vez, al final
+    split: str = ""  # dev: para decidir; test: se mide una vez, al final; seen: test ya gastadas
 
 
 def load_answer_cases(file: Path, split: str = "dev") -> list[AnswerCase]:
@@ -39,7 +39,7 @@ def load_answer_cases(file: Path, split: str = "dev") -> list[AnswerCase]:
         if c.kind not in KINDS or (c.kind != "absent" and not (c.expect and c.evidence)):
             raise ValueError(f"Pregunta mal definida: «{c.question}»")
         if c.split not in SPLITS:
-            raise ValueError(f"Falta indicar si es dev o test: «{c.question}»")
+            raise ValueError(f"Falta indicar si es dev, test o seen: «{c.question}»")
     cases = [c for c in cases if c.split == split]
     if not cases:
         raise ValueError(f"No hay preguntas {split} en {file}")
@@ -130,8 +130,9 @@ def read_results(file: Path) -> dict[str, dict]:
 def answer_one(question: str, hits: list[Hit], llm: LLM, ask=ask) -> dict:
     answer = ask(question, hits, llm)
     return {"question": question, "answer": answer.text, "first": answer.first,
+            **({"attempts": answer.attempts} if answer.attempts else {}),
             "cited": answer.cited, "invalid": answer.invalid,
-            "sources": [h.chunk.source for h in hits], "texts": [h.chunk.text for h in hits],
+            "sources": [h.chunk.source for h in answer.hits], "texts": [h.chunk.text for h in answer.hits],
             "usage": asdict(answer.usage) if answer.usage else None}
 
 
@@ -164,12 +165,20 @@ def summary(cases: list[AnswerCase], results: dict[str, dict]) -> str:
     lines.append(f"Reintentos: {sum(r['first'] is not None for r in rows)}   "
                  f"Siguen vacías: {sum(is_empty_answer(r['answer']) for r in rows)}   "
                  f"Contradictorias: {sum(contradicts(r['answer'], r['cited']) for r in rows)}")
+    useful = [(c, r) for c, g, r in zip(done, grades, rows) if g.outcome == "ok" and c.kind != "absent"]
+    lines.append(f"Aciertos claros: {sum(not abstains(r['answer']) for _, r in useful)} de {len(useful)} "
+                 "(los demás dicen que no lo encuentran y aun así dan el dato)")
+    agent = [r["attempts"] for r in rows if r.get("attempts")]
+    if agent:
+        lines.append(f"Segundos intentos: {sum(len(a) > 1 for a in agent)}   "
+                     f"Respuestas cambiadas: {sum(r['answer'] != r['attempts'][0] for r in rows if r.get('attempts'))}")
     usages = [u for c in done if (u := results[c.question]["usage"])]
     if usages:
         mean = {k: sum(u[k] for u in usages) / len(usages) for k in usages[0]}
         lines.append(f"Media por respuesta: {mean['read_seconds'] + mean['write_seconds']:.0f} s "
                      f"(leer {mean['read_tokens']:.0f} tokens: {mean['read_seconds']:.0f} s; "
-                     f"escribir {mean['write_tokens']:.0f}: {mean['write_seconds']:.0f} s)")
+                     f"escribir {mean['write_tokens']:.0f}: {mean['write_seconds']:.0f} s)   "
+                     f"Máximo: {max(u['read_seconds'] + u['write_seconds'] for u in usages):.0f} s")
     if len(grades) < len(cases):
         lines.append(f"Incompleta: faltan {len(cases) - len(grades)} preguntas")
     return "\n".join(lines)

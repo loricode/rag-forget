@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 from typing import Protocol
 
+from .chunker import Chunk
 from .embedder import Embedder
 from .index import Hit, VectorIndex
 
@@ -15,6 +16,7 @@ class Store(Protocol):
 
     def search(self, question: str, embedder: Embedder, k: int, mode: str) -> list[Hit]: ...
     def has(self, path: str, contains: str) -> bool: ...
+    def file(self, path: str) -> list[Chunk]: ...
     def fingerprint(self) -> str: ...
 
 

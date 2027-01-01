@@ -1,5 +1,5 @@
 import pytest
-from ejercicios import Step, cosine, is_correct, is_empty_answer, recall_at_k, rrf, split_lines, top_k
+from ejercicios import Step, cosine, is_correct, is_empty_answer, next_step, recall_at_k, rrf, split_lines, top_k
 
 
 def test_1_cosine():
@@ -64,3 +64,13 @@ def test_8_step():
     double_then_add, add_then_double = Step(lambda x: x * 2) | (lambda x: x + 1), Step(lambda x: x + 1) | (lambda x: x * 2)
     assert (double_then_add.invoke(5), add_then_double.invoke(5)) == (11, 12)
     assert (Step(lambda x: x + 1) | (Step(lambda x: x * 2) | (lambda x: x - 3))).invoke(1) == 1
+
+
+def test_9_next_step():
+    assert next_step(1, True, 10) == "segundo intento"
+    assert next_step(1, False, 10) == "terminar"  # ya hay respuesta
+    assert next_step(2, True, 10) == "terminar"  # nunca un tercer intento
+    assert next_step(5, True, 10) == "terminar"
+    assert next_step(1, True, 61) == "terminar"  # sin tiempo
+    assert next_step(1, True, 60) == "segundo intento"
+    assert next_step(1, True, 10, limit=5) == "terminar"

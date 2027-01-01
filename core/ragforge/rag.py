@@ -28,6 +28,7 @@ class Answer:
     invalid: list[int]  # citas inventadas por el modelo
     usage: Usage | None = None
     first: str | None = None  # primer intento, si estaba vacío y hubo que repetir
+    attempts: tuple[str, ...] = ()  # solo el agente: la respuesta de cada intento
 
 
 def fit_budget(hits: list[Hit], budget: int) -> list[Hit]:

@@ -37,7 +37,7 @@ class FakeOllama:
                 fake.requests.append(body)
                 data = {"error": "no está"} if fake.status != 200 else {
                     "model": body["model"], "created_at": "2026-01-01T00:00:00Z", "done": True, "done_reason": "stop",
-                    "message": {"role": "assistant", "content": fake.replies.pop(0)},
+                    "message": fake.message(fake.replies.pop(0)),
                     "prompt_eval_count": 10, "prompt_eval_duration": 2_000_000_000,
                     "eval_count": 5, "eval_duration": 1_000_000_000}
                 self.send_response(fake.status)
@@ -53,6 +53,14 @@ class FakeOllama:
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         threading.Thread(target=self.server.serve_forever, args=(0.05,), daemon=True).start()
         self.url = f"http://127.0.0.1:{self.server.server_port}"
+
+    @staticmethod
+    def message(reply):
+        """Un texto o, si es una tupla, la petición de una herramienta: (nombre, argumentos)."""
+        if isinstance(reply, str):
+            return {"role": "assistant", "content": reply}
+        name, arguments = reply
+        return {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": name, "arguments": arguments}}]}
 
     def llm(self):
         return OllamaLLM("m", httpx.Client(base_url=self.url))
@@ -127,6 +135,7 @@ wait_for_all_tracers()
 @pytest.mark.parametrize("extra, after, sent", [
     ("", "", False),
     ("import langchain_core.tracers.langchain", "", False),  # LangChain ya estaba importado
+    ("", "try: from ragforge import agent as lc\nexcept ImportError: pass", False),
     # Control: si se quita el bloqueo, las trazas SÍ llegan. Sin esto el test no probaría nada.
     ("", "import langsmith; langsmith.configure(enabled=True)", True),
 ])

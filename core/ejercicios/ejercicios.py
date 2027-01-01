@@ -100,3 +100,14 @@ class Step:
         following = other if isinstance(other, Step) else Step(other)
         # Un paso nuevo que ejecuta los dos: así los originales no cambian.
         return Step(lambda value: following.invoke(self.invoke(value)))
+
+
+def next_step(tries: int, denies: bool, seconds: float, limit: float = 60) -> str:
+    """9. (Fase 5) La decisión del agente: ¿qué nodo viene después de una respuesta?
+
+    - tries: respuestas pedidas hasta ahora (1 o más). denies: la última dice que no lo encuentra.
+    - seconds: tiempo gastado. limit: pasado ese tiempo no se empieza otro intento (gastarlo justo aún vale).
+    Devuelve "segundo intento" solo si la respuesta niega, es la primera y queda tiempo; si no, "terminar".
+    Pista: piensa primero en todo lo que obliga a parar. Así el agente no puede quedarse dando vueltas.
+    """
+    raise NotImplementedError

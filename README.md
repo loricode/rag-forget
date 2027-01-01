@@ -90,7 +90,7 @@ Y para la fase 2:
 Escribe tú las piezas clave en `core/ejercicios/ejercicios.py` y compruébalas:
 
 ```powershell
-python -m pytest core/ejercicios   # los 4 primeros fallan hasta que los resuelvas; 5 a 8 traen solución
+python -m pytest core/ejercicios   # los 4 primeros y el 9 fallan hasta que los resuelvas; 5 a 8 traen solución y el 9 es para ti
 python -m pytest core/tests        # tests rápidos, sin Docker ni modelos
 python -m pytest core/tests -m postgres   # con la base de datos en marcha
 ```
@@ -212,6 +212,29 @@ y busca con LangChain, solo por significado, como en un tutorial. Con las pregun
 
 LangChain instala LangSmith, que puede enviar tus preguntas y fragmentos a la nube. Aquí está bloqueado, aunque
 `LANGSMITH_TRACING` esté activada en el equipo.
+
+### Un agente con LangGraph
+
+```powershell
+pip install -e "core[agent]"
+python -m ragforge ask "¿cuántas frutas necesito para ganar una vida?" --pipeline agent --debug
+```
+
+Si la primera respuesta es «No lo encuentro», `agent` vuelve a preguntar con los 2 mejores fragmentos y pide el dato
+más cercano. Solo lo acepta si trae una cita válida, y lo presenta como «Lo más cercano en los documentos». Los pasos
+los decide el código, no el modelo. `agent-tools` añade un paso más: el modelo puede buscar otra cosa o leer un
+archivo del índice. Con las 24 preguntas `dev` y `ministral-3:3b`:
+
+| Versión | Correctas | Citas correctas | Invenciones | Segundos del LLM (media / máximo) |
+|---|---|---|---|---|
+| **`native` (predeterminada)** | 19 | 13 de 14 | 0 | 14 / 25 |
+| `agent` | 21 | 15 de 16 | 0 | 16 / 36 |
+| `agent-tools` | 21 | 15 de 16 | 0 | 21 / 44 |
+
+- **`agent` mejora dos respuestas**, pero el mínimo fijado antes de medir eran 22. Por eso es opcional y no se ha medido
+  con preguntas `test`. Además, se diseñó mirando preguntas `dev`, así que con otras puede ayudar menos.
+- **Las herramientas no aportan nada aquí:** las respuestas son las mismas y tarda más. El modelo repite la búsqueda con
+  casi las mismas palabras.
 
 ## Límites
 

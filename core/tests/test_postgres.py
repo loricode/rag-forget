@@ -8,7 +8,7 @@ import numpy as np
 import psycopg
 import pytest
 
-from ragforge.chunker import chunk_documents
+from ragforge.chunker import chunk_document, chunk_documents
 from ragforge.embedder import normalize
 from ragforge.index import VectorIndex
 from ragforge.loader import Document
@@ -137,6 +137,14 @@ def test_interrupted_update_keeps_the_old_version(store, monkeypatch):
     monkeypatch.undo()
     assert store.sync([new], HashEmbedder()).updated == 1
     assert store.has("a.txt", "línea nueva 299") and not store.has("a.txt", "vieja")
+
+
+def test_file_gives_its_fragments_in_order(store):
+    doc = Document("a.txt", "\n".join(f"línea {n}" for n in range(300)))
+    store.sync([doc, *DOCS], HashEmbedder())
+    chunks = store.file("a.txt")
+    assert chunks == chunk_document(doc) and len(chunks) > 2
+    assert store.file("../a.txt") == []
 
 
 def test_text_search_finds_identifiers_and_plurals(store):
